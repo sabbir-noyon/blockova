@@ -1,0 +1,97 @@
+name: Verify Blockova
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+      - name: Install locked dependencies
+        run: |
+          npm install --global npm@11.11.0
+          npm ci --ignore-scripts
+          composer validate --strict
+          composer install --no-interaction --prefer-dist
+      - name: Lint and test source
+        run: |
+          php -l blockova.php
+          find includes src tests/php -name '*.php' -print0 | xargs -0 -n1 php -l
+          composer lint
+          composer test
+          npm run typecheck
+          npm run lint:js
+          npm run lint:css
+          npm run test:js
+      - name: Verify production artifacts
+        run: |
+          npm run build
+          php -r 'exit(isset((require "build/blocks-manifest.php")["query-grid"]) ? 0 : 1);'
+          test -f build/blocks/query-grid/render.php
+          test -f build/blocks/query-grid/index.asset.php
+
+  wordpress:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { wordpress: '6.8.13', php: '8.3' }
+          - { wordpress: '6.8.13', php: '8.4' }
+          - { wordpress: '7.2', php: '8.3' }
+          - { wordpress: '7.2', php: '8.4' }
+          - { wordpress: '7.2', php: '8.5' }
+          - { wordpress: '7.2', php: '8.6' }
+    services:
+      mysql:
+        image: mysql:8.4.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: blockova_test
+        ports:
+          - 127.0.0.1:33060:3306
+        options: --health-cmd="mysqladmin ping --silent" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, mbstring, zip
+          coverage: none
+          tools: composer:v2
+      - name: Compile and deploy to disposable WordPress
+        env:
+          WP_VERSION: ${{ matrix.wordpress }}
+        run: |
+          npm install --global npm@11.11.0
+          npm ci --ignore-scripts
+          npm run build
+          composer install --no-dev --no-interaction --prefer-dist
+          lab="$(mktemp -d "$RUNNER_TEMP/blockova-wp.XXXXXX")"
+          curl --fail --silent --show-error --location 'https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar' --output "$lab/wp-cli.phar"
+          wp() { php "$lab/wp-cli.phar" --path="$lab/site" "$@"; }
+          wp core download --version="$WP_VERSION"
+          wp config create --dbname=blockova_test --dbuser=root --dbpass='' --dbhost=127.0.0.1:33060
+          admin_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$admin_password"
+          wp core install --url=http://127.0.0.1:8079 --title='Blockova integration' --admin_user=blockova_test --admin_password="$admin_password" --admin_email=test@example.invalid --skip-email
+          mkdir "$lab/site/wp-content/plugins/blockova"
+          cp -r blockova.php includes vendor build "$lab/site/wp-content/plugins/blockova/"
+          wp plugin activate blockova
+          BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/integration.php"

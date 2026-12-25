@@ -1,0 +1,237 @@
+# Run from PowerShell 7 with existing PHP, MySQL, Node, WP-CLI and Chrome binaries.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $EvidenceDirectory,
+    [Parameter(Mandatory)] [string] $Php,
+    [Parameter(Mandatory)] [string] $MySqlBin,
+    [Parameter(Mandatory)] [string] $Node,
+    [Parameter(Mandatory)] [string] $Chrome,
+    [ValidateSet('6.8.13', '7.2')] [string[]] $WordPressVersions = @('6.8.13', '7.2')
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$evidence = (Resolve-Path -LiteralPath $EvidenceDirectory).Path
+$comparison = [StringComparison]::OrdinalIgnoreCase
+if ($evidence.Equals($repo, $comparison) -or $evidence.StartsWith($repo + [IO.Path]::DirectorySeparatorChar, $comparison)) {
+    throw 'Use an evidence directory outside the plugin source tree.'
+}
+if ((Get-Item -LiteralPath $evidence).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw 'Use an evidence directory that is not a link.'
+}
+$Php = (Resolve-Path -LiteralPath $Php).Path
+$MySqlBin = (Resolve-Path -LiteralPath $MySqlBin).Path
+$Node = (Resolve-Path -LiteralPath $Node).Path
+$Chrome = (Resolve-Path -LiteralPath $Chrome).Path
+$wpCli = (Resolve-Path -LiteralPath (Join-Path $evidence 'wp-cli-2.12.0.phar')).Path
+$runner = (Resolve-Path -LiteralPath (Join-Path $repo 'node_modules/@playwright/test/cli.js')).Path
+if (!(Test-Path -LiteralPath (Join-Path $repo 'build/blocks-manifest.php') -PathType Leaf)) {
+    throw 'Build the plugin before running WordPress verification.'
+}
+
+function Get-LoopbackPort {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $listener.Start()
+    try { $listener.LocalEndpoint.Port } finally { $listener.Stop() }
+}
+
+function Assert-Exit([string] $Label) {
+    $code = $LASTEXITCODE
+    Write-Host "$Label exit=$code"
+    if ($code -ne 0) { throw "$Label failed with exit $code" }
+}
+
+function Start-LoggedProcess([string] $Executable, [string[]] $Arguments, [string] $Name) {
+    $quotedArguments = $Arguments | ForEach-Object { '"{0}"' -f $_ }
+    Start-Process -FilePath $Executable -ArgumentList $quotedArguments -WorkingDirectory $runDirectory -PassThru -WindowStyle Hidden `
+        -RedirectStandardOutput (Join-Path $runDirectory "$Name.stdout.log") `
+        -RedirectStandardError (Join-Path $runDirectory "$Name.stderr.log")
+}
+
+$hashes = @{
+    '6.8.13' = '856D17F58B34F1A4446B5B9EFF7BF22160B9D602B1BD7E5BB4EDC68C269DD06D'
+    '7.2' = '1C2CC8B25BF47AEDC0BF5EFCDD3188280CADAB326EF40F2F90F84940517889A7'
+}
+$phpFlags = @('-n', '-d', "extension_dir=$(Join-Path (Split-Path -Parent $Php) 'ext')", '-d', 'extension=mysqli', '-d', 'extension=mbstring', '-d', 'extension=openssl')
+& $Php @phpFlags --version
+Assert-Exit 'PHP version'
+& $Node --version
+Assert-Exit 'Node version'
+& $Php @phpFlags $wpCli --version
+Assert-Exit 'WP-CLI version'
+
+foreach ($version in $WordPressVersions) {
+    $archive = Join-Path $evidence "wordpress-$version.zip"
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $hashes[$version]) {
+        throw "WordPress $version archive does not match the qualified digest."
+    }
+    $runDirectory = Join-Path $evidence "wp-$version-$([Guid]::NewGuid().ToString('N'))"
+    if (Test-Path -LiteralPath $runDirectory) { throw 'Refusing to reuse a run directory.' }
+    [void] [IO.Directory]::CreateDirectory($runDirectory)
+    $state = Join-Path $runDirectory 'runtime'
+    [void] [IO.Directory]::CreateDirectory($state)
+    Write-Host "WordPress $version evidence: $runDirectory"
+    $core = Join-Path $state 'wordpress'
+    $database = Join-Path $state 'mysql'
+    $initSql = Join-Path $state 'mysql-init.sql'
+    $databasePort = Get-LoopbackPort
+    $httpPort = Get-LoopbackPort
+    $siteUrl = "http://127.0.0.1:$httpPort"
+    $dbPassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+    $editorPassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+    $mysql = $null
+    $server = $null
+    $environmentKeys = @('MYSQL_PWD', 'BLOCKOVA_TEST_ALLOW_FIXTURES', 'BLOCKOVA_E2E_DB_PASSWORD', 'BLOCKOVA_E2E_DB_PORT', 'BLOCKOVA_E2E_ADMIN_PASSWORD',
+        'BLOCKOVA_E2E_URL', 'BLOCKOVA_E2E_CHROME', 'BLOCKOVA_E2E_OUTPUT', 'BLOCKOVA_E2E_POST_ID')
+    $previousEnvironment = @{}
+    foreach ($key in $environmentKeys) { $previousEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
+
+    try {
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $state)
+        [void] [IO.Directory]::CreateDirectory($database)
+        $mysqlServerExe = Join-Path $MySqlBin 'mysqld.exe'
+        $mysqlClientExe = Join-Path $MySqlBin 'mysql.exe'
+        $mysqlAdminExe = Join-Path $MySqlBin 'mysqladmin.exe'
+        $initialize = Start-LoggedProcess $mysqlServerExe @('--no-defaults', "--datadir=$database", '--initialize-insecure',
+            "--log-error=$(Join-Path $runDirectory 'mysql-initialize.log')") 'mysql-initialize'
+        $initialize.WaitForExit()
+        Write-Host "MySQL initialization exit=$($initialize.ExitCode)"
+        if ($initialize.ExitCode -ne 0) { throw 'Isolated MySQL initialization failed.' }
+        [IO.File]::WriteAllText($initSql, "ALTER USER 'root'@'localhost' IDENTIFIED BY '$dbPassword';`nCREATE DATABASE blockova_test;`n")
+        $mysql = Start-LoggedProcess $mysqlServerExe @('--no-defaults', "--datadir=$database", '--bind-address=127.0.0.1',
+            "--port=$databasePort", '--mysqlx=OFF', '--skip-log-bin', '--innodb-flush-log-at-trx-commit=2',
+            "--init-file=$initSql", "--log-error=$(Join-Path $runDirectory 'mysql.log')") 'mysql'
+        $env:MYSQL_PWD = $dbPassword
+        $client = @('--no-defaults', '--host=127.0.0.1', "--port=$databasePort", '--user=root', '--connect-timeout=2')
+        $ready = $false
+        for ($attempt = 0; $attempt -lt 50; $attempt++) {
+            if ($mysql.HasExited) { throw 'Isolated MySQL stopped before readiness.' }
+            & $mysqlClientExe @client --database=blockova_test '--execute=SELECT 1' 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+            Start-Sleep -Milliseconds 600
+        }
+        if (!$ready) { throw 'MySQL authentication and private schema readiness failed.' }
+        & $mysqlClientExe @client --database=blockova_test '--execute=SELECT VERSION()'
+        Assert-Exit 'Isolated MySQL version'
+        Remove-Item -LiteralPath $initSql
+        $env:BLOCKOVA_E2E_DB_PASSWORD = $dbPassword
+        $env:BLOCKOVA_E2E_DB_PORT = "$databasePort"
+        $env:BLOCKOVA_E2E_URL = $siteUrl
+        $env:BLOCKOVA_E2E_CHROME = $Chrome
+        $env:BLOCKOVA_E2E_OUTPUT = Join-Path $runDirectory 'browser'
+        $env:BLOCKOVA_E2E_ADMIN_PASSWORD = $editorPassword
+        $config = @'
+<?php
+define( 'DB_NAME', 'blockova_test' );
+define( 'DB_USER', 'root' );
+define( 'DB_PASSWORD', getenv( 'BLOCKOVA_E2E_DB_PASSWORD' ) );
+define( 'DB_HOST', '127.0.0.1:' . getenv( 'BLOCKOVA_E2E_DB_PORT' ) );
+define( 'DB_CHARSET', 'utf8mb4' );
+define( 'WP_ENVIRONMENT_TYPE', 'local' );
+define( 'DISALLOW_FILE_MODS', true );
+define( 'WP_HTTP_BLOCK_EXTERNAL', true );
+define( 'DISABLE_WP_CRON', true );
+$table_prefix = 'wp_';
+require_once __DIR__ . '/wp-settings.php';
+'@
+        [IO.File]::WriteAllText((Join-Path $core 'wp-config.php'), $config)
+        $wpArgs = @($phpFlags) + @($wpCli, "--path=$core", "--url=$siteUrl")
+        & $Php @wpArgs core install '--title=Blockova verification' '--admin_user=blockova_test' "--admin_password=$editorPassword" '--admin_email=blockova@example.invalid' --skip-email 2>$null
+        Assert-Exit 'WordPress core install'
+        & $Php @wpArgs core version
+        Assert-Exit 'Installed WordPress core version'
+        $samplePosts = & $Php @wpArgs post list '--post_type=post' '--post_status=publish' '--field=ID'
+        Assert-Exit 'List default posts in fresh test site'
+        foreach ($samplePost in $samplePosts) {
+            if ($samplePost -notmatch '^[1-9][0-9]*$') { throw 'Unexpected default post ID.' }
+            & $Php @wpArgs post update $samplePost '--post_status=trash'
+            Assert-Exit 'Clear default sample post'
+        }
+        & $Php @wpArgs option update permalink_structure '/%postname%/'
+        Assert-Exit 'Set test permalinks'
+        $plugin = Join-Path $core 'wp-content/plugins/blockova'
+        [void] [IO.Directory]::CreateDirectory($plugin)
+        foreach ($entry in @('blockova.php', 'includes', 'build', 'vendor')) {
+            $source = Join-Path $repo $entry
+            if (Test-Path -LiteralPath $source -PathType Container) {
+                & robocopy.exe $source (Join-Path $plugin $entry) /E /MT:8 /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
+                if ($LASTEXITCODE -ge 8) { throw "Could not copy the $entry runtime files." }
+            } elseif (Test-Path -LiteralPath $source -PathType Leaf) {
+                Copy-Item -LiteralPath $source -Destination $plugin
+            }
+        }
+        & $Php @wpArgs plugin activate blockova
+        Assert-Exit 'Blockova activation'
+        $active = & $Php @wpArgs plugin list --status=active --field=name
+        Assert-Exit 'Core-only plugin inventory'
+        if (($active -join '') -ne 'blockova') { throw 'Unexpected active plugins in disposable site.' }
+        & $Php @wpArgs theme list --status=active --field=name
+        Assert-Exit 'Active theme inventory'
+        $env:BLOCKOVA_TEST_ALLOW_FIXTURES = '1'
+        try {
+            & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/integration.php')
+            Assert-Exit 'WordPress PHP integration'
+        } finally {
+            [Environment]::SetEnvironmentVariable('BLOCKOVA_TEST_ALLOW_FIXTURES', $previousEnvironment['BLOCKOVA_TEST_ALLOW_FIXTURES'], 'Process')
+        }
+        $pageId = & $Php @wpArgs post create '--post_type=page' '--post_status=draft' '--post_title=Query Grid verification' `
+            '--post_content=<!-- wp:paragraph --><p>Query Grid verification page.</p><!-- /wp:paragraph -->' '--post_author=1' --porcelain
+        Assert-Exit 'Create editor page'
+        if (($pageId -join '') -notmatch '^[1-9][0-9]*$') { throw 'Missing editor page ID.' }
+        $env:BLOCKOVA_E2E_POST_ID = $pageId -join ''
+        $router = Join-Path $state 'router.php'
+        $routerCode = @'
+<?php
+$root = $_SERVER['DOCUMENT_ROOT'];
+$requested = realpath( $root . parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) );
+if ( $requested && str_starts_with( wp_test_path( $requested ), wp_test_path( $root ) . '/' ) && is_file( $requested ) ) {
+    return false;
+}
+if ( preg_match( '#/$#', parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) ) && $requested && str_starts_with( wp_test_path( $requested ), wp_test_path( $root ) . '/' ) && is_file( $requested . '/index.php' ) ) {
+    return false;
+}
+require $root . '/index.php';
+
+function wp_test_path( $path ) {
+    return str_replace( '\\', '/', $path );
+}
+'@
+        [IO.File]::WriteAllText($router, $routerCode)
+        $server = Start-LoggedProcess $Php ($phpFlags + @('-S', "127.0.0.1:$httpPort", '-t', $core, $router)) 'php-server'
+        $landingResponse = $null
+        for ($attempt = 0; $attempt -lt 30 -and !$landingResponse; $attempt++) {
+            try { $landingResponse = Invoke-WebRequest -Uri $siteUrl -TimeoutSec 4 } catch {
+                if ($server.HasExited) { throw 'Isolated PHP HTTP server exited.' }
+                Start-Sleep -Milliseconds 300
+            }
+        }
+        if ($server.HasExited -or !$landingResponse -or $landingResponse.StatusCode -ne 200 -or
+            !$landingResponse.Content.Contains('Blockova verification')) {
+            throw 'The owned WordPress homepage did not respond with the expected site title.'
+        }
+        Push-Location -LiteralPath $repo
+        try {
+            & $Node $runner test 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright.log')
+            Assert-Exit "WordPress $version Playwright"
+        } finally { Pop-Location }
+    } finally {
+        if ($server -and !$server.HasExited) { $server.Kill(); $server.WaitForExit() }
+        if ($mysql -and !$mysql.HasExited) {
+            & (Join-Path $MySqlBin 'mysqladmin.exe') @client shutdown 2>$null
+            Write-Host "Owned MySQL shutdown exit=$LASTEXITCODE"
+            if (!$mysql.WaitForExit(6000)) { $mysql.Kill(); $mysql.WaitForExit() }
+        }
+        foreach ($key in $environmentKeys) { [Environment]::SetEnvironmentVariable($key, $previousEnvironment[$key], 'Process') }
+        foreach ($log in (Get-ChildItem -LiteralPath $runDirectory -Filter '*.log' -File)) {
+            $logText = [IO.File]::ReadAllText($log.FullName)
+            $redacted = $logText.Replace($dbPassword, '[redacted]').Replace($editorPassword, '[redacted]')
+            if ($redacted -ne $logText) { [IO.File]::WriteAllText($log.FullName, $redacted) }
+        }
+        $resolvedRuntime = (Resolve-Path -LiteralPath $state).Path
+        if ($resolvedRuntime -ne $state -or !$resolvedRuntime.StartsWith($evidence + [IO.Path]::DirectorySeparatorChar, $comparison)) {
+            throw 'Runtime cleanup target is outside the evidence directory.'
+        }
+        Remove-Item -LiteralPath $resolvedRuntime -Recurse -Force
+        Write-Host 'Owned runtime removed. Command logs and browser evidence retained.'
+    }
+}
