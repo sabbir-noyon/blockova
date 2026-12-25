@@ -1,0 +1,40 @@
+{
+	"name": "blockova",
+	"version": "0.1.0",
+	"private": true,
+	"license": "GPL-2.0-or-later",
+	"engines": {
+		"node": "24.22.3",
+		"npm": "11.11.0"
+	},
+	"scripts": {
+		"build": "wp-scripts build --experimental-modules --blocks-manifest",
+		"start": "wp-scripts start --experimental-modules --blocks-manifest",
+		"typecheck": "tsc --noEmit",
+		"lint:js": "eslint src",
+		"lint:css": "stylelint \"src/**/*.scss\"",
+		"test:js": "wp-scripts test-unit-jest --runInBand",
+		"test:e2e": "playwright test"
+	},
+	"devDependencies": {
+		"@jest/globals": "30.2.0",
+		"@playwright/test": "1.66.1",
+		"@types/react": "18.3.28",
+		"@types/react-dom": "18.3.7",
+		"@typescript-eslint/eslint-plugin": "8.54.0",
+		"@typescript-eslint/parser": "8.54.0",
+		"@wordpress/api-fetch": "7.19.2",
+		"@wordpress/block-editor": "14.14.6",
+		"@wordpress/blocks": "14.8.2",
+		"@wordpress/components": "29.5.4",
+		"@wordpress/element": "6.19.1",
+		"@wordpress/i18n": "5.19.1",
+		"@wordpress/jest-preset-default": "14.2.0",
+		"@wordpress/scripts": "38.0.1",
+		"@wordpress/stylelint-config": "28.0.1",
+		"eslint": "9.39.5",
+		"jest": "30.2.0",
+		"stylelint": "18.3.0",
+		"typescript": "5.9.3"
+	}
+}

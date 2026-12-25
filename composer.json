@@ -1,0 +1,28 @@
+{
+	"name": "blockova/blockova",
+	"description": "Native editorial blocks for WordPress.",
+	"type": "wordpress-plugin",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"php": ">=8.3"
+	},
+	"require-dev": {
+		"dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+		"phpunit/phpunit": "^11.5",
+		"wp-coding-standards/wpcs": "^3.1"
+	},
+	"autoload": {
+		"psr-4": {
+			"Blockova\\": "includes/"
+		}
+	},
+	"config": {
+		"platform": { "php": "8.3.0" },
+		"allow-plugins": { "dealerdirect/phpcodesniffer-composer-installer": true },
+		"sort-packages": true
+	},
+	"scripts": {
+		"lint": "phpcs",
+		"test": "phpunit tests/php/unit"
+	}
+}
