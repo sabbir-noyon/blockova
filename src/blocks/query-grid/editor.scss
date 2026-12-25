@@ -1,0 +1,12 @@
+.editor-styles-wrapper .wp-block-blockova-query-grid {
+
+	.blockova-query-grid__status {
+		display: flex;
+		align-items: center;
+		gap: 0.5em;
+	}
+
+	.blockova-query-grid__status .components-spinner {
+		margin: 0;
+	}
+}
