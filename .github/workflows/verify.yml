@@ -38,9 +38,11 @@ jobs:
       - name: Verify production artifacts
         run: |
           npm run build
-          php -r 'exit(isset((require "build/blocks-manifest.php")["query-grid"]) ? 0 : 1);'
+          php -r '$manifest=require "build/blocks-manifest.php"; exit(count($manifest) === 2 && isset($manifest["query-grid"], $manifest["content-collection"]) ? 0 : 1);'
           test -f build/blocks/query-grid/render.php
           test -f build/blocks/query-grid/index.asset.php
+          test -f build/blocks/content-collection/render.php
+          test -f build/blocks/content-collection/index.asset.php
 
   wordpress:
     runs-on: ubuntu-24.04
@@ -95,3 +97,4 @@ jobs:
           cp -r blockova.php includes vendor build "$lab/site/wp-content/plugins/blockova/"
           wp plugin activate blockova
           BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/integration.php"
+          BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/g2-rest.php"

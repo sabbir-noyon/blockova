@@ -82,7 +82,7 @@ foreach ($version in $WordPressVersions) {
     $mysql = $null
     $server = $null
     $environmentKeys = @('MYSQL_PWD', 'BLOCKOVA_TEST_ALLOW_FIXTURES', 'BLOCKOVA_E2E_DB_PASSWORD', 'BLOCKOVA_E2E_DB_PORT', 'BLOCKOVA_E2E_ADMIN_PASSWORD',
-        'BLOCKOVA_E2E_URL', 'BLOCKOVA_E2E_CHROME', 'BLOCKOVA_E2E_OUTPUT', 'BLOCKOVA_E2E_POST_ID')
+        'BLOCKOVA_E2E_URL', 'BLOCKOVA_E2E_CHROME', 'BLOCKOVA_E2E_OUTPUT', 'BLOCKOVA_E2E_POST_ID', 'BLOCKOVA_E2E_EDITORIAL')
     $previousEnvironment = @{}
     foreach ($key in $environmentKeys) { $previousEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 
@@ -149,6 +149,9 @@ require_once __DIR__ . '/wp-settings.php';
         }
         & $Php @wpArgs option update permalink_structure '/%postname%/'
         Assert-Exit 'Set test permalinks'
+        $muPlugins = Join-Path $core 'wp-content/mu-plugins'
+        [void] [IO.Directory]::CreateDirectory($muPlugins)
+        Copy-Item -LiteralPath (Join-Path $repo 'tests/php/fixtures/editorial-types.php') -Destination $muPlugins
         $plugin = Join-Path $core 'wp-content/plugins/blockova'
         [void] [IO.Directory]::CreateDirectory($plugin)
         foreach ($entry in @('blockova.php', 'includes', 'build', 'vendor')) {
@@ -171,6 +174,12 @@ require_once __DIR__ . '/wp-settings.php';
         try {
             & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/integration.php')
             Assert-Exit 'WordPress PHP integration'
+            & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/g2-rest.php')
+            Assert-Exit 'WordPress public endpoint integration'
+            $editorial = & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/fixtures/prepare-editorial.php')
+            Assert-Exit 'Seed editorial browser fixtures'
+            $env:BLOCKOVA_E2E_EDITORIAL = $editorial -join ''
+            if (!(ConvertFrom-Json $env:BLOCKOVA_E2E_EDITORIAL).page) { throw 'Editorial fixture page is missing.' }
         } finally {
             [Environment]::SetEnvironmentVariable('BLOCKOVA_TEST_ALLOW_FIXTURES', $previousEnvironment['BLOCKOVA_TEST_ALLOW_FIXTURES'], 'Process')
         }
@@ -214,6 +223,23 @@ function wp_test_path( $path ) {
             & $Node $runner test 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright.log')
             Assert-Exit "WordPress $version Playwright"
         } finally { Pop-Location }
+        $fixtureTheme = Join-Path $core 'wp-content/themes/blockova-classic-fixture'
+        Copy-Item -Recurse -LiteralPath (Join-Path $repo 'tests/php/fixtures/classic-theme') -Destination $fixtureTheme
+        & $Php @wpArgs theme activate blockova-classic-fixture
+        Assert-Exit 'Activate disposable classic theme'
+        $editorialPage = (ConvertFrom-Json $env:BLOCKOVA_E2E_EDITORIAL).page
+        $classicWith = Invoke-WebRequest -Uri "$siteUrl/?page_id=$editorialPage" -TimeoutSec 20
+        $classicWithout = Invoke-WebRequest -Uri "$siteUrl/" -TimeoutSec 20
+        if ($classicWith.StatusCode -ne 200 -or $classicWithout.StatusCode -ne 200 -or
+            $classicWith.Content -notmatch 'wp-block-blockova-query-grid' -or
+            $classicWith.Content -notmatch 'wp-block-blockova-content-collection' -or
+            $classicWith.Content -notmatch 'blockova-query-grid-view-style' -or
+            $classicWith.Content -notmatch 'blockova-content-collection-view-style' -or
+            $classicWith.Content -match '/plugins/blockova/[^"'']+index\.js' -or
+            $classicWithout.Content -match 'blockova-(?:query-grid|content-collection)-view-style') {
+            throw 'Classic-theme rendering or conditional asset verification failed.'
+        }
+        Write-Host 'Classic-theme rendering and conditional assets exit=0'
     } finally {
         if ($server -and !$server.HasExited) { $server.Kill(); $server.WaitForExit() }
         if ($mysql -and !$mysql.HasExited) {
