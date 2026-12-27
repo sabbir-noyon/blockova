@@ -39,6 +39,8 @@ $blockova_assert( WP_Block_Type_Registry::get_instance()->is_registered( 'blocko
 
 $blockova_created = array();
 $blockova_error   = null;
+$blockova_types   = array();
+$blockova_terms   = array();
 
 try {
 	wp_set_current_user( (int) $blockova_admins[0] );
@@ -183,11 +185,166 @@ try {
 	ob_start();
 	CardRenderer::render( array(), array() );
 	$blockova_assert( str_contains( (string) ob_get_clean(), 'No public posts found.' ), 'An empty query has readable output.' );
+
+	$blockova_assert( WP_Block_Type_Registry::get_instance()->is_registered( 'blockova/content-collection' ), 'Content Collection is registered.' );
+	wp_set_current_user( (int) $blockova_admins[0] );
+	$blockova_type = 'blockova_int_item';
+	$blockova_tax  = 'blockova_int_topic';
+	$blockova_assert( ! post_type_exists( $blockova_type ) && ! taxonomy_exists( $blockova_tax ), 'Fixture types are unused.' );
+	$blockova_assert(
+		! is_wp_error(
+			register_post_type(
+				$blockova_type,
+				array(
+					'label'        => 'Fixture inventory',
+					'public'       => true,
+					'show_in_rest' => true,
+					'has_archive'  => true,
+				)
+			)
+		),
+		'Public CPT fixture is registered.'
+	);
+	$blockova_types[] = $blockova_type;
+	$blockova_assert(
+		! is_wp_error( register_taxonomy( $blockova_tax, array( $blockova_type ), array( 'public' => true ) ) ),
+		'Public taxonomy fixture is registered.'
+	);
+	foreach ( array( 'Shared interest', 'Other interest', 'Single interest', 'Pagination limit' ) as $blockova_term_name ) {
+		$blockova_term = wp_insert_term( $blockova_term_name, $blockova_tax );
+		$blockova_assert( ! is_wp_error( $blockova_term ), 'Disposable term is available.' );
+		$blockova_terms[] = (int) $blockova_term['term_id'];
+	}
+
+	$blockova_add_typed = static function ( string $title, string $day, int $term, array $extra = array() ) use ( $blockova_insert, $blockova_type, $blockova_tax, $blockova_assert ): int {
+		$id = $blockova_insert(
+			array_merge(
+				array(
+					'post_type'  => $blockova_type,
+					'post_title' => $title,
+					'post_date'  => '2025-10-' . $day . ' 12:00:00',
+				),
+				$extra
+			)
+		);
+		$blockova_assert( ! is_wp_error( wp_set_object_terms( $id, array( $term ), $blockova_tax ) ), 'Fixture category is assigned.' );
+		return $id;
+	};
+
+	$blockova_context   = $blockova_add_typed( 'Fixture contextual source', '05', $blockova_terms[0] );
+	$blockova_related_a = $blockova_add_typed( 'Fixture related Alpha', '02', $blockova_terms[0] );
+	$blockova_related_b = $blockova_add_typed( 'Fixture related Bravo', '03', $blockova_terms[0] );
+	$blockova_other     = $blockova_add_typed( 'Fixture unrelated Charlie', '04', $blockova_terms[1] );
+	$blockova_lonely    = $blockova_add_typed( 'Fixture lonely source', '01', $blockova_terms[2] );
+	$blockova_masked    = $blockova_add_typed( 'Fixture undisclosed password', '06', $blockova_terms[0], array( 'post_password' => 'fixture' ) );
+	$blockova_base      = array(
+		'postType' => $blockova_type,
+		'taxonomy' => $blockova_tax,
+		'perPage'  => 12,
+	);
+	$blockova_spec      = QuerySpec::from_attributes( $blockova_base + array( 'termIds' => array( $blockova_terms[0] ) ) );
+	$blockova_actual    = array_column( PublicContent::query( $blockova_spec ), 'id' );
+	$blockova_assert( array( $blockova_context, $blockova_related_b, $blockova_related_a ) === $blockova_actual, 'Explicit CPT term selection returns only public posts in that term.' );
+	$blockova_wrong_tax = array_merge( $blockova_base, array( 'taxonomy' => 'category' ) );
+	$blockova_assert( ! PublicContent::query( QuerySpec::from_attributes( $blockova_wrong_tax + array( 'termIds' => array( $blockova_category ) ) ) ), 'An unrelated taxonomy does not widen an explicit term query.' );
+
+	$blockova_spec = QuerySpec::from_attributes( $blockova_base + array( 'queryMode' => 'related' ) );
+	$blockova_assert( array( $blockova_related_b, $blockova_related_a ) === array_column( PublicContent::query( $blockova_spec, null, $blockova_context ), 'id' ), 'Related CPT content shares a public term and excludes the current record.' );
+	$blockova_assert( array( $blockova_context, $blockova_other, $blockova_related_b, $blockova_related_a ) === array_column( PublicContent::query( $blockova_spec, null, $blockova_lonely ), 'id' ), 'Contextual fallback gives latest content while excluding the current record.' );
+	$blockova_assert( ( PublicContent::query( $blockova_spec, null, $blockova_masked )[1]['id'] ?? 0 ) === $blockova_other, 'A protected context cannot supply its relationships.' );
+	$blockova_assert( ( PublicContent::query( $blockova_spec )[0]['id'] ?? 0 ) === $blockova_context, 'A missing context falls back without a fabricated exclusion.' );
+
+	$blockova_parsed = parse_blocks( '<!-- wp:blockova/query-grid ' . wp_json_encode( $blockova_base + array( 'queryMode' => 'related' ) ) . ' /-->' )[0];
+	$blockova_block  = new WP_Block(
+		$blockova_parsed,
+		array(
+			'postId'   => $blockova_context,
+			'postType' => $blockova_type,
+		)
+	);
+	$blockova_markup = $blockova_block->render();
+	$blockova_assert( str_contains( $blockova_markup, 'Fixture related Bravo' ) && ! str_contains( $blockova_markup, 'Fixture contextual source' ) && ! str_contains( $blockova_markup, 'Fixture unrelated Charlie' ), 'Dynamic rendering consumes native block post context.' );
+
+	$blockova_page_attrs = array_merge(
+		$blockova_base,
+		array(
+			'perPage' => 1,
+			'search'  => 'related',
+			'termIds' => array( $blockova_terms[0] ),
+		)
+	);
+	$blockova_page       = PublicContent::page( QuerySpec::from_attributes( $blockova_page_attrs, 100 ) );
+	$blockova_assert( 2 === $blockova_page['total'] && 2 === $blockova_page['totalPages'] && 2 === $blockova_page['accessibleTotal'] && 2 === $blockova_page['page'], 'An empty offset window clamps to the real last page with exact search and term counts.' );
+	$blockova_assert( array( $blockova_related_a ) === array_column( $blockova_page['items'], 'id' ), 'The corrected final page keeps the date-and-ID order.' );
+	$blockova_mixed = PublicContent::page(
+		QuerySpec::from_attributes(
+			array(
+				'postType' => '',
+				'search'   => 'Fixture',
+			)
+		)
+	);
+	$blockova_assert( 7 <= $blockova_mixed['total'] && ! in_array( $blockova_masked, array_column( $blockova_mixed['items'], 'id' ), true ), 'Mixed eligible search includes public native and custom post types only.' );
+
+	$blockova_cap_ids = array();
+	for ( $blockova_i = 1; $blockova_i <= 101; ++$blockova_i ) {
+		$blockova_cap_ids[] = $blockova_add_typed( 'Pagination case ' . $blockova_i, '01', $blockova_terms[3] );
+	}
+	$blockova_cap = PublicContent::page(
+		QuerySpec::from_attributes(
+			array_merge(
+				$blockova_base,
+				array(
+					'perPage' => 1,
+					'termIds' => array( $blockova_terms[3] ),
+				)
+			),
+			100
+		)
+	);
+	$blockova_assert( 101 === $blockova_cap['total'] && 100 === $blockova_cap['totalPages'] && 100 === $blockova_cap['accessibleTotal'] && 100 === $blockova_cap['page'], 'The real eligible total is retained when page navigation is capped at 100.' );
+	$blockova_assert( array( $blockova_cap_ids[1] ) === array_column( $blockova_cap['items'], 'id' ), 'The final reachable page has its stable ID tie-break.' );
+
+	$blockova_selection = array( $blockova_related_a, $blockova_other, $blockova_masked, $blockova_related_b, $blockova_related_a );
+	$blockova_assert( array( $blockova_related_a, $blockova_other, $blockova_related_b ) === array_column( PublicContent::collection( $blockova_selection ), 'id' ), 'A mixed collection keeps saved order and drops duplicates and unavailable records.' );
+	$blockova_collection = '<!-- wp:blockova/content-collection ' . wp_json_encode(
+		array(
+			'selectedIds' => $blockova_selection,
+			'heading'     => 'Curated editorial reading',
+			'layout'      => 'list',
+		)
+	) . ' /-->';
+	$blockova_markup     = do_blocks( $blockova_collection );
+	$blockova_assert( str_contains( $blockova_markup, 'Curated editorial reading' ) && str_contains( $blockova_markup, 'is-layout-list' ) && ! str_contains( $blockova_markup, 'Fixture undisclosed' ), 'Collection output uses a safe heading and layout and never exposes a missing card.' );
+	wp_update_post(
+		array(
+			'ID'           => $blockova_related_a,
+			'post_title'   => 'Fixture updated source',
+			'post_excerpt' => 'Fixture updated public summary',
+		)
+	);
+	wp_update_post(
+		array(
+			'ID'          => $blockova_other,
+			'post_status' => 'draft',
+		)
+	);
+	wp_delete_post( $blockova_related_b, true );
+	wp_set_current_user( 0 );
+	$blockova_markup = do_blocks( $blockova_collection );
+	$blockova_assert( str_contains( $blockova_markup, 'Fixture updated source' ) && str_contains( $blockova_markup, 'Fixture updated public summary' ) && ! str_contains( $blockova_markup, 'Fixture unrelated Charlie' ) && ! str_contains( $blockova_markup, 'Fixture related Bravo' ), 'Saved collection output reflects public edits and omits unpublished or deleted selections.' );
 } catch ( Throwable $blockova_failure ) {
 	$blockova_error = $blockova_failure;
 } finally {
 	foreach ( $blockova_created as $blockova_id ) {
 		wp_delete_post( $blockova_id, true );
+	}
+	foreach ( $blockova_terms as $blockova_id ) {
+		wp_delete_term( $blockova_id, 'blockova_int_topic' );
+	}
+	foreach ( $blockova_types as $blockova_type ) {
+		unregister_taxonomy( 'blockova_int_topic' );
+		unregister_post_type( $blockova_type );
 	}
 	wp_set_current_user( $blockova_user_id );
 }
@@ -196,4 +353,4 @@ if ( $blockova_error ) {
 	WP_CLI::error( $blockova_error->getMessage() );
 }
 
-WP_CLI::success( 'Query Grid public content, ordering, REST behavior, escaping and dynamic rendering verified.' );
+WP_CLI::success( 'Query Grid and Content Collection rendering, scoped public queries, native context and pagination verified.' );
