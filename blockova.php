@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Blockova
- * Description: Native editorial blocks for WordPress. Includes a dynamic Query Grid for public posts.
+ * Description: Native editorial blocks for contextual queries and curated public content collections.
  * Version: 0.1.0
  * Requires at least: 6.8.13
  * Requires PHP: 8.3

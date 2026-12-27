@@ -236,7 +236,8 @@ final class PublicContent {
 			'ignore_sticky_posts'    => true,
 			'no_found_rows'          => true,
 			'suppress_filters'       => true,
-			'update_post_term_cache' => false,
+			// Prime terms together so category-based permalinks do not query per card.
+			'update_post_term_cache' => true,
 		);
 	}
 
@@ -282,11 +283,12 @@ final class PublicContent {
 			$context_id,
 			$taxonomy,
 			array(
-				'fields'  => 'ids',
-				'orderby' => 'term_id',
-				'order'   => 'ASC',
-				'number'  => 12,
-				'include' => $selected,
+				'fields'       => 'ids',
+				'orderby'      => 'term_id',
+				'order'        => 'ASC',
+				'number'       => 12,
+				'include'      => $selected,
+				'hierarchical' => false,
 			)
 		);
 		return is_wp_error( $terms ) ? array() : QuerySpec::normalize_ids( $terms );

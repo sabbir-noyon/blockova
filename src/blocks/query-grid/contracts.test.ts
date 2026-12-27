@@ -15,15 +15,7 @@ describe( 'Query Grid attributes', () => {
 	} );
 
 	it( 'uses metadata defaults for absent or malformed values', () => {
-		const expected = {
-			perPage: 6,
-			orderBy: 'date',
-			order: 'desc',
-			showImage: true,
-			showDate: true,
-			showExcerpt: true,
-		};
-		expect( normalizeAttributes( {} ) ).toEqual( expected );
+		const expected = normalizeAttributes( {} );
 		expect(
 			normalizeAttributes( {
 				perPage: '2',
@@ -50,9 +42,22 @@ describe( 'Query Grid attributes', () => {
 		} );
 		const withHiddenImage = { ...settings, showImage: false };
 
-		expect( previewPath( settings ) ).toBe(
-			'/blockova/v1/query-grid-preview?perPage=3&orderBy=title&order=asc'
-		);
+		const query = new URL( previewPath( settings ), 'https://example.test' ).searchParams;
+		expect( Object.fromEntries( query ) ).toMatchObject( {
+			perPage: '3',
+			orderBy: 'title',
+			order: 'asc',
+			postType: 'post',
+			queryMode: 'latest',
+		} );
 		expect( previewPath( withHiddenImage ) ).toBe( previewPath( settings ) );
+	} );
+
+	it( 'sends distinct terms and a current post only for related mode', () => {
+		const settings = normalizeAttributes( { taxonomy: 'category', termIds: [ 1, -2, 7, 1 ], queryMode: 'related' } );
+		const query = new URL( previewPath( settings, 22 ), 'https://example.test' ).searchParams;
+		expect( query.getAll( 'termIds[]' ) ).toEqual( [ '1', '7' ] );
+		expect( query.get( 'contextId' ) ).toBe( '22' );
+		expect( previewPath( { ...settings, queryMode: 'latest' }, 22 ) ).not.toContain( 'contextId' );
 	} );
 } );

@@ -2,8 +2,8 @@
 
 	> .blockova-query-grid__items {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-		gap: var(--wp--style--block-gap, 1.25rem);
+		grid-template-columns: var(--blockova-columns-desktop, repeat(auto-fit, minmax(min(100%, 14rem), 1fr)));
+		gap: var(--blockova-grid-gap, var(--wp--style--block-gap, 1.25rem));
 		padding-inline-start: 0;
 		margin-block: 0;
 		list-style: none;
@@ -21,6 +21,8 @@
 		display: block;
 		inline-size: 100%;
 		block-size: auto;
+		aspect-ratio: var(--blockova-image-ratio, auto);
+		object-fit: cover;
 	}
 
 	.blockova-query-grid__title,
@@ -30,5 +32,19 @@
 
 	.blockova-query-grid__date {
 		font-size: 0.875em;
+	}
+}
+
+@media (max-width: 900px) {
+
+	.wp-block-blockova-query-grid > .blockova-query-grid__items {
+		grid-template-columns: var(--blockova-columns-tablet, repeat(auto-fit, minmax(min(100%, 14rem), 1fr)));
+	}
+}
+
+@media (max-width: 600px) {
+
+	.wp-block-blockova-query-grid > .blockova-query-grid__items {
+		grid-template-columns: var(--blockova-columns-mobile, minmax(0, 1fr));
 	}
 }

@@ -13,6 +13,7 @@ declare module '@wordpress/blocks' {
 	export interface BlockEditProps< Attributes > {
 		attributes: Attributes;
 		setAttributes: ( attributes: Partial< Attributes > ) => void;
+		context?: { postId?: unknown; postType?: unknown };
 	}
 
 	export function registerBlockType< Attributes >(

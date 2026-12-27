@@ -1,0 +1,30 @@
+.editor-styles-wrapper .wp-block-blockova-content-collection {
+
+	.blockova-content-collection__editor {
+		margin-block-start: 1em;
+	}
+
+	.blockova-content-collection__selection {
+		padding-inline-start: 1.25em;
+	}
+
+	.blockova-content-collection__selection > li {
+		margin-block: 0.5em;
+	}
+
+	.blockova-content-collection__actions,
+	.blockova-content-collection__status {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5em;
+	}
+
+	.blockova-content-collection__selection > li > button {
+		margin-inline-start: 0.5em;
+	}
+
+	.blockova-content-collection__status .components-spinner {
+		margin: 0;
+	}
+}

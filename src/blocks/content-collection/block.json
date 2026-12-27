@@ -1,0 +1,31 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "blockova/content-collection",
+	"title": "Content Collection",
+	"category": "blockova",
+	"icon": "index-card",
+	"description": "Select and order a collection of public content.",
+	"keywords": [ "curated", "content", "collection" ],
+	"textdomain": "blockova",
+	"attributes": {
+		"selectedIds": { "type": "array", "items": { "type": "integer" }, "default": [] },
+		"heading": { "type": "string", "default": "" },
+		"layout": { "type": "string", "enum": [ "cards", "list" ], "default": "cards" },
+		"showImage": { "type": "boolean", "default": true },
+		"showTitle": { "type": "boolean", "default": true },
+		"showExcerpt": { "type": "boolean", "default": true },
+		"showLink": { "type": "boolean", "default": true }
+	},
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ],
+		"spacing": { "margin": true, "padding": true },
+		"typography": { "fontSize": true, "lineHeight": true },
+		"color": { "background": true, "text": true }
+	},
+	"editorScript": "file:./index.js",
+	"editorStyle": [ "file:./style-index.css", "file:./index.css" ],
+	"viewStyle": "file:./style-index.css",
+	"render": "file:./render.php"
+}

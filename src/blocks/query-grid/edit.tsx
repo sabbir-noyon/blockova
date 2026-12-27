@@ -1,190 +1,189 @@
-import apiFetch from '@wordpress/api-fetch';
 import { InspectorControls, useBlockProps } from '@wordpress/block-editor';
 import type { BlockEditProps } from '@wordpress/blocks';
-import {
-	Button,
-	Notice,
-	PanelBody,
-	SelectControl,
-	Spinner,
-	ToggleControl,
-} from '@wordpress/components';
-import { useEffect, useState } from '@wordpress/element';
+import { Button, Notice, PanelBody, RangeControl, SelectControl, TextControl, ToggleControl } from '@wordpress/components';
+import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import type { CSSProperties } from 'react';
 
+import {
+	CardDisplayControls, EditorCards, LoadingCards, PostTypeControl, PreviewError,
+} from '../../shared/editor-cards';
+import { editorPath, normalizeIds, optionValues, useEditorRequest } from '../../shared/editor-content';
+import type { CardResponse, EditorOptions } from '../../shared/editor-content';
 import { normalizeAttributes, previewPath } from './contracts';
-import type {
-	PublicCard,
-	QueryGridAttributes,
-	QueryGridResponse,
-} from './contracts';
+import type { QueryGridAttributes } from './contracts';
 
+const prefix = 'blockova-query-grid';
 const countOptions = Array.from( { length: 12 }, ( _, index ) => {
 	const count = String( index + 1 );
 	return { value: count, label: count };
 } );
 
-type PreviewResult =
-	| { path: string; items: PublicCard[]; status: 'ready' }
-	| { path: string; status: 'error' };
-
-export default function Edit( {
-	attributes,
-	setAttributes,
-}: BlockEditProps< QueryGridAttributes > ) {
+export default function Edit( { attributes, context, setAttributes }: BlockEditProps<QueryGridAttributes> ) {
 	const blockProps = useBlockProps();
 	const settings = normalizeAttributes( attributes );
-	const path = previewPath( settings );
-	const [ result, setResult ] = useState< PreviewResult | null >( null );
-	const [ attempt, setAttempt ] = useState( 0 );
-	const currentResult = result?.path === path ? result : null;
-
-	useEffect( () => {
-		const controller = new AbortController();
-		const timer = setTimeout( () => {
-			apiFetch< QueryGridResponse >( { path, signal: controller.signal } )
-				.then( ( { items } ) => {
-					if ( ! controller.signal.aborted ) {
-						setResult( { path, items, status: 'ready' } );
-					}
-				} )
-				.catch( () => {
-					if ( ! controller.signal.aborted ) {
-						setResult( { path, status: 'error' } );
-					}
-				} );
-		}, 150 );
-
-		return () => {
-			clearTimeout( timer );
-			controller.abort();
-		};
-	}, [ path, attempt ] );
-
-	function retry() {
-		setResult( null );
-		setAttempt( ( previous ) => previous + 1 );
-	}
+	const [ termSearch, setTermSearch ] = useState( '' );
+	const hasPostContext = context?.postType !== 'wp_template' && context?.postType !== 'wp_template_part';
+	const contextId = hasPostContext ? normalizeIds( [ context?.postId ] )[ 0 ] : undefined;
+	const preview = useEditorRequest<CardResponse>( previewPath( settings, contextId ) );
+	const optionsRequest = useEditorRequest<EditorOptions>(
+		editorPath( 'editor-options', {
+			postType: settings.postType, taxonomy: settings.taxonomy,
+			termIds: settings.termIds, search: termSearch.trim(),
+		} ), 250, `${ settings.postType }:${ settings.taxonomy }`
+	);
+	const options = optionsRequest.retained;
+	const postTypes = options?.postTypes ?? [];
+	const taxonomies = options?.taxonomies ?? [];
+	const terms = options?.terms ?? [];
+	const ratios = { auto: undefined, square: '1 / 1', landscape: '3 / 2', portrait: '2 / 3' };
+	const tracks = ( columns: number ) => columns ? `repeat(${ columns }, minmax(0, 1fr))` : undefined;
+	const style = {
+		...blockProps.style,
+		'--blockova-columns-desktop': tracks( settings.columnsDesktop ),
+		'--blockova-columns-tablet': tracks( settings.columnsTablet ),
+		'--blockova-columns-mobile': tracks( settings.columnsMobile ),
+		'--blockova-grid-gap': settings.gridGap ? `${ settings.gridGap }px` : undefined,
+		'--blockova-image-ratio': ratios[ settings.imageRatio ],
+	} as CSSProperties;
 
 	return (
 		<>
 			<InspectorControls>
 				<PanelBody title={ __( 'Query', 'blockova' ) }>
-					<SelectControl
-						__next40pxDefaultSize
-						__nextHasNoMarginBottom
+					<PostTypeControl
+						value={ settings.postType }
+						options={ postTypes }
+						onChange={ ( postType ) => {
+							setTermSearch( '' );
+							setAttributes( { postType, taxonomy: '', termIds: [] } );
+						} }
+					/>
+					<SelectControl __next40pxDefaultSize __nextHasNoMarginBottom
+						label={ __( 'Query mode', 'blockova' ) }
+						value={ settings.queryMode }
+						options={ [
+							{ value: 'latest', label: __( 'Latest posts', 'blockova' ) },
+							{ value: 'related', label: __( 'Related posts', 'blockova' ) },
+						] }
+						onChange={ ( value ) => setAttributes( { queryMode: value === 'related' ? 'related' : 'latest' } ) }
+					/>
+					<SelectControl __next40pxDefaultSize __nextHasNoMarginBottom
+						label={ __( 'Taxonomy', 'blockova' ) }
+						value={ settings.taxonomy }
+						options={ [
+							{ value: '', label: settings.queryMode === 'related' ? __( 'Automatic', 'blockova' ) : __( 'None', 'blockova' ) },
+							...optionValues( taxonomies ),
+						] }
+						onChange={ ( taxonomy ) => {
+							setTermSearch( '' );
+							setAttributes( { taxonomy, termIds: [] } );
+						} }
+					/>
+					{ settings.taxonomy && (
+						<>
+							<TextControl __next40pxDefaultSize __nextHasNoMarginBottom
+								label={ __( 'Search terms', 'blockova' ) } value={ termSearch } maxLength={ 100 } onChange={ setTermSearch }
+							/>
+							<SelectControl __next40pxDefaultSize __nextHasNoMarginBottom multiple
+								label={ __( 'Filter terms', 'blockova' ) }
+								value={ settings.termIds.map( String ) }
+								options={ optionValues( terms ) }
+								help={ __( 'Select up to 12 terms.', 'blockova' ) }
+								disabled={ ! options }
+								onChange={ ( ids ) => setAttributes( { termIds: normalizeIds( ids.map( Number ) ) } ) }
+							/>
+							{ settings.termIds.length > 0 && (
+								<Button variant="tertiary" onClick={ () => setAttributes( { termIds: [] } ) }>
+									{ __( 'Clear selected terms', 'blockova' ) }
+								</Button>
+							) }
+						</>
+					) }
+					{ optionsRequest.result.status === 'error' && (
+						<Notice status="warning" isDismissible={ false }>
+							<p>{ __( 'Query options could not be loaded.', 'blockova' ) }</p>
+							<Button variant="secondary" onClick={ optionsRequest.retry }>{ __( 'Retry query options', 'blockova' ) }</Button>
+							<Button variant="tertiary" onClick={ () => setAttributes( { postType: 'post', taxonomy: '', termIds: [] } ) }>
+								{ __( 'Reset query source', 'blockova' ) }
+							</Button>
+						</Notice>
+					) }
+					<SelectControl __next40pxDefaultSize __nextHasNoMarginBottom
 						label={ __( 'Posts to show', 'blockova' ) }
 						value={ String( settings.perPage ) }
 						options={ countOptions }
-						onChange={ ( value ) =>
-							setAttributes( { perPage: Number( value ) } )
-						}
+						onChange={ ( value ) => setAttributes( { perPage: Number( value ) } ) }
 					/>
-					<SelectControl
-						__next40pxDefaultSize
-						__nextHasNoMarginBottom
+					<SelectControl __next40pxDefaultSize __nextHasNoMarginBottom
 						label={ __( 'Order by', 'blockova' ) }
 						value={ settings.orderBy }
 						options={ [
 							{ value: 'date', label: __( 'Publication date', 'blockova' ) },
 							{ value: 'title', label: __( 'Title', 'blockova' ) },
 						] }
-						onChange={ ( value ) =>
-							setAttributes( { orderBy: value === 'title' ? 'title' : 'date' } )
-						}
+						onChange={ ( value ) => setAttributes( { orderBy: value === 'title' ? 'title' : 'date' } ) }
 					/>
-					<SelectControl
-						__next40pxDefaultSize
-						__nextHasNoMarginBottom
+					<SelectControl __next40pxDefaultSize __nextHasNoMarginBottom
 						label={ __( 'Sort direction', 'blockova' ) }
 						value={ settings.order }
 						options={ [
 							{ value: 'desc', label: __( 'Descending', 'blockova' ) },
 							{ value: 'asc', label: __( 'Ascending', 'blockova' ) },
 						] }
-						onChange={ ( value ) =>
-							setAttributes( { order: value === 'asc' ? 'asc' : 'desc' } )
-						}
+						onChange={ ( value ) => setAttributes( { order: value === 'asc' ? 'asc' : 'desc' } ) }
 					/>
 				</PanelBody>
 				<PanelBody title={ __( 'Display', 'blockova' ) }>
-					<ToggleControl
-						__nextHasNoMarginBottom
-						label={ __( 'Show featured image', 'blockova' ) }
-						checked={ settings.showImage }
-						onChange={ ( showImage ) => setAttributes( { showImage } ) }
+					<CardDisplayControls settings={ settings } onChange={ setAttributes } />
+					<ToggleControl __nextHasNoMarginBottom label={ __( 'Show archive link', 'blockova' ) }
+						checked={ settings.showArchive } onChange={ ( showArchive ) => setAttributes( { showArchive } ) }
+						help={ __( 'The link appears on the published page when this post type has an archive.', 'blockova' ) }
 					/>
-					<ToggleControl
-						__nextHasNoMarginBottom
-						label={ __( 'Show date', 'blockova' ) }
-						checked={ settings.showDate }
-						onChange={ ( showDate ) => setAttributes( { showDate } ) }
-					/>
-					<ToggleControl
-						__nextHasNoMarginBottom
-						label={ __( 'Show excerpt', 'blockova' ) }
-						checked={ settings.showExcerpt }
-						onChange={ ( showExcerpt ) => setAttributes( { showExcerpt } ) }
+					{ settings.showExcerpt && (
+						<RangeControl __next40pxDefaultSize __nextHasNoMarginBottom label={ __( 'Excerpt length', 'blockova' ) }
+							value={ settings.excerptLength } min={ 0 } max={ 60 }
+							onChange={ ( excerptLength ) => { if ( excerptLength !== undefined ) setAttributes( { excerptLength } ); } }
+						/>
+					) }
+				</PanelBody>
+				<PanelBody title={ __( 'Layout', 'blockova' ) } initialOpen={ false }>
+					{ ( [
+						[ 'columnsDesktop', __( 'Desktop columns', 'blockova' ), 0, 6 ],
+						[ 'columnsTablet', __( 'Tablet columns', 'blockova' ), 0, 6 ],
+						[ 'columnsMobile', __( 'Mobile columns', 'blockova' ), 1, 2 ],
+						[ 'gridGap', __( 'Grid gap (px)', 'blockova' ), 0, 64 ],
+					] as const ).map( ( [ key, label, min, max ] ) => (
+						<RangeControl key={ key } __next40pxDefaultSize __nextHasNoMarginBottom label={ label }
+							value={ settings[ key ] } min={ min } max={ max }
+							help={ min === 0 ? __( 'Use 0 for the default.', 'blockova' ) : undefined }
+							onChange={ ( value ) => { if ( value !== undefined ) setAttributes( { [ key ]: value } ); } }
+						/>
+					) ) }
+					<SelectControl __next40pxDefaultSize __nextHasNoMarginBottom
+						label={ __( 'Featured image ratio', 'blockova' ) }
+						value={ settings.imageRatio }
+						options={ [
+							{ value: 'auto', label: __( 'Original', 'blockova' ) },
+							{ value: 'square', label: __( 'Square', 'blockova' ) },
+							{ value: 'landscape', label: __( 'Landscape', 'blockova' ) },
+							{ value: 'portrait', label: __( 'Portrait', 'blockova' ) },
+						] }
+						onChange={ ( imageRatio: QueryGridAttributes['imageRatio'] ) => setAttributes( { imageRatio } ) }
 					/>
 				</PanelBody>
 			</InspectorControls>
-			<div { ...blockProps }>
-				{ ! currentResult && (
-					<p className="blockova-query-grid__status" role="status">
-						<Spinner />
-						{ __( 'Loading posts…', 'blockova' ) }
-					</p>
+			<div { ...blockProps } style={ style }>
+				{ settings.queryMode === 'related' && ! contextId && (
+					<p role="status">{ __( 'No current post is available in this preview. Published templates use the current post when its context is available.', 'blockova' ) }</p>
 				) }
-				{ currentResult?.status === 'error' && (
-					<Notice status="error" isDismissible={ false }>
-						<p>{ __( 'The preview could not be loaded.', 'blockova' ) }</p>
-						<Button variant="secondary" onClick={ retry }>
-							{ __( 'Retry preview', 'blockova' ) }
-						</Button>
-					</Notice>
+				{ preview.result.status === 'loading' && <LoadingCards prefix={ prefix } label={ __( 'Loading posts…', 'blockova' ) } /> }
+				{ preview.result.status === 'error' && <PreviewError retry={ preview.retry } /> }
+				{ preview.result.status === 'ready' && (
+					preview.result.data.items.length
+						? <EditorCards prefix={ prefix } items={ preview.result.data.items } settings={ settings } />
+						: <p className="blockova-query-grid__status" role="status">{ __( 'No published posts to display.', 'blockova' ) }</p>
 				) }
-				{ currentResult?.status === 'ready' &&
-					( currentResult.items.length ? (
-						<ul className="blockova-query-grid__items" role="list">
-							{ currentResult.items.map( ( item ) => (
-								<li className="blockova-query-grid__item" key={ item.id }>
-									{ settings.showImage && item.image && (
-										<img
-											className="blockova-query-grid__image"
-											src={ item.image.src }
-											srcSet={ item.image.srcSet || undefined }
-											sizes={ item.image.sizes || undefined }
-											width={ item.image.width }
-											height={ item.image.height }
-											alt={ item.image.alt }
-											loading="lazy"
-											decoding="async"
-										/>
-									) }
-									<h3 className="blockova-query-grid__title">
-										{ item.title }
-									</h3>
-									{ settings.showDate && item.dateTime && (
-										<time
-											className="blockova-query-grid__date"
-											dateTime={ item.dateTime }
-										>
-											{ item.date }
-										</time>
-									) }
-									{ settings.showExcerpt && item.excerpt && (
-										<p className="blockova-query-grid__excerpt">
-											{ item.excerpt }
-										</p>
-									) }
-								</li>
-							) ) }
-						</ul>
-					) : (
-						<p className="blockova-query-grid__status" role="status">
-							{ __( 'No published posts to display.', 'blockova' ) }
-						</p>
-					) ) }
 			</div>
 		</>
 	);
