@@ -37,8 +37,8 @@ if ( ! $blockova_page || ! $blockova_site || is_wp_error( $blockova_page ) || is
 wp_set_object_terms( $blockova_site, get_stylesheet(), 'wp_theme' );
 $blockova_part_slug = 'blockova-nested-repeat';
 // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Read a fixed local fixture from the CLI harness.
-$blockova_markup    = file_get_contents( dirname( __DIR__, 2 ) . '/fixtures/tabs-pre-release.html' );
-$blockova_part      = wp_insert_post(
+$blockova_markup   = file_get_contents( dirname( __DIR__, 2 ) . '/fixtures/tabs-pre-release.html' );
+$blockova_part     = wp_insert_post(
 	array(
 		'post_type'    => 'wp_template_part',
 		'post_status'  => 'publish',
@@ -48,8 +48,8 @@ $blockova_part      = wp_insert_post(
 	),
 	true
 );
-$blockova_repeat    = '<!-- wp:template-part {"slug":"' . $blockova_part_slug . '"} /-->';
-$blockova_template  = wp_insert_post(
+$blockova_repeat   = '<!-- wp:template-part {"slug":"' . $blockova_part_slug . '"} /-->';
+$blockova_template = wp_insert_post(
 	array(
 		'post_type'    => 'wp_template',
 		'post_status'  => 'publish',
