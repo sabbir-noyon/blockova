@@ -30,7 +30,8 @@ async function insert( page, label, name ) {
 		await page.getByRole( 'button', { name: 'Block Inserter', exact: true } ).click();
 	}
 	await search.fill( label );
-	await page.getByRole( 'option', { name: new RegExp( `\\b${ label }$`, 'i' ) } ).click();
+	const itemClass = `.editor-block-list-item-${ name.replace( '/', '-' ) }`;
+	await page.getByRole( 'option' ).and( page.locator( itemClass ) ).click();
 	await expect.poll( () => page.evaluate( ( type ) => window.wp.data.select( 'core/block-editor' )
 		.getBlocks().find( ( item ) => item.name === type )?.innerBlocks.length, name ) ).toBe( 2 );
 	const close = page.getByRole( 'button', { name: 'Close Block Inserter', exact: true } );
