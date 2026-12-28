@@ -1,0 +1,26 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "blockova/accordion",
+	"title": "Accordion",
+	"category": "blockova",
+	"icon": "list-view",
+	"description": "Organize rich content into expandable sections.",
+	"keywords": [ "disclosure", "expand", "sections" ],
+	"textdomain": "blockova",
+	"allowedBlocks": [ "blockova/accordion-item" ],
+	"attributes": {
+		"exclusive": { "type": "boolean", "default": false }
+	},
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ],
+		"spacing": { "margin": true, "padding": true },
+		"typography": { "fontSize": true, "lineHeight": true },
+		"color": { "background": true, "text": true }
+	},
+	"editorScript": "file:./index.js",
+	"editorStyle": [ "file:./style-index.css", "file:./index.css" ],
+	"viewStyle": "file:./style-index.css",
+	"viewScript": "file:./view.js"
+}

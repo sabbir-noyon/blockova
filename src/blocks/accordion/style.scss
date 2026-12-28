@@ -1,0 +1,28 @@
+.wp-block-blockova-accordion {
+	display: grid;
+	gap: var(--wp--style--block-gap, 1rem);
+
+	> .wp-block-blockova-accordion-item {
+		min-inline-size: 0;
+		border: 1px solid currentcolor;
+	}
+
+	> .wp-block-blockova-accordion-item > .blockova-accordion-item__title {
+		padding-block: 0.75em;
+		padding-inline: 1em;
+		font-weight: 600;
+		cursor: pointer;
+		overflow-wrap: anywhere;
+	}
+
+	> .wp-block-blockova-accordion-item > .blockova-accordion-item__title:focus-visible {
+		outline: 2px solid currentcolor;
+		outline-offset: 2px;
+	}
+
+	> .wp-block-blockova-accordion-item > .blockova-accordion-item__content {
+		padding-inline: 1em;
+		padding-block-end: 1em;
+		overflow-wrap: anywhere;
+	}
+}
