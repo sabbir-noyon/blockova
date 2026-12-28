@@ -82,7 +82,7 @@ foreach ($version in $WordPressVersions) {
     $mysql = $null
     $server = $null
     $environmentKeys = @('MYSQL_PWD', 'BLOCKOVA_TEST_ALLOW_FIXTURES', 'BLOCKOVA_E2E_DB_PASSWORD', 'BLOCKOVA_E2E_DB_PORT', 'BLOCKOVA_E2E_ADMIN_PASSWORD',
-        'BLOCKOVA_E2E_URL', 'BLOCKOVA_E2E_CHROME', 'BLOCKOVA_E2E_OUTPUT', 'BLOCKOVA_E2E_POST_ID', 'BLOCKOVA_E2E_EDITORIAL')
+        'BLOCKOVA_E2E_URL', 'BLOCKOVA_E2E_CHROME', 'BLOCKOVA_E2E_OUTPUT', 'BLOCKOVA_E2E_POST_ID', 'BLOCKOVA_E2E_EDITORIAL', 'BLOCKOVA_E2E_NESTED', 'BLOCKOVA_E2E_LEGACY')
     $previousEnvironment = @{}
     foreach ($key in $environmentKeys) { $previousEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 
@@ -176,6 +176,16 @@ require_once __DIR__ . '/wp-settings.php';
             Assert-Exit 'WordPress PHP integration'
             & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/g2-rest.php')
             Assert-Exit 'WordPress public endpoint integration'
+            & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/nested-integration.php')
+            Assert-Exit 'WordPress nested registration integration'
+            $nested = & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/fixtures/prepare-nested.php')
+            Assert-Exit 'Seed nested editor and Site Editor fixtures'
+            $env:BLOCKOVA_E2E_NESTED = $nested -join ''
+            if (!(ConvertFrom-Json $env:BLOCKOVA_E2E_NESTED).page) { throw 'Nested fixture page is missing.' }
+            $legacy = & $Php @wpArgs post create (Join-Path $repo 'tests/fixtures/tabs-pre-release.html') --post_type=page --post_status=draft '--post_title=Historical tabs migration' --post_author=1 --porcelain
+            Assert-Exit 'Seed historical-format nested fixture'
+            if (($legacy -join '') -notmatch '^[1-9][0-9]*$') { throw 'Historical fixture page is missing.' }
+            $env:BLOCKOVA_E2E_LEGACY = $legacy -join ''
             $editorial = & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/fixtures/prepare-editorial.php')
             Assert-Exit 'Seed editorial browser fixtures'
             $env:BLOCKOVA_E2E_EDITORIAL = $editorial -join ''
@@ -220,8 +230,37 @@ function wp_test_path( $path ) {
         }
         Push-Location -LiteralPath $repo
         try {
-            & $Node $runner test 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright.log')
+            & $Node $runner test --grep-invert 'reactivated nested content' 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright.log')
             Assert-Exit "WordPress $version Playwright"
+        } finally { Pop-Location }
+        $nestedPage = (ConvertFrom-Json $env:BLOCKOVA_E2E_NESTED).page
+        $nestedLink = "$siteUrl/?page_id=$nestedPage"
+        $savedNested = (& $Php @wpArgs post get $nestedPage --field=post_content) -join "`n"
+        Assert-Exit 'Read saved nested content before deactivation'
+        & $Php @wpArgs plugin deactivate blockova
+        Assert-Exit 'Deactivate only the disposable Blockova runtime'
+        try {
+            $inactive = Invoke-WebRequest -Uri $nestedLink -TimeoutSec 20
+            if ($inactive.StatusCode -ne 200 -or $inactive.Content -notmatch '<details\b' -or
+                $inactive.Content -notmatch 'Accordion rich content survives\.' -or
+                $inactive.Content -notmatch 'First panel content survives\.' -or
+                $inactive.Content -notmatch 'Second panel content survives\.' -or
+                $inactive.Content -match '/plugins/blockova/[^"'']+view\.js') {
+                throw 'Nested saved content failed deactivation readability checks.'
+            }
+            Write-Host 'Deactivated nested content remains readable exit=0'
+        } finally {
+            & $Php @wpArgs plugin activate blockova
+            Assert-Exit 'Reactivate only the disposable Blockova runtime'
+        }
+        $reactivatedNested = (& $Php @wpArgs post get $nestedPage --field=post_content) -join "`n"
+        Assert-Exit 'Read saved nested content after reactivation'
+        if ($savedNested -cne $reactivatedNested) { throw 'Saved nested content changed during deactivation.' }
+        Push-Location -LiteralPath $repo
+        try {
+            $env:BLOCKOVA_E2E_OUTPUT = Join-Path $runDirectory 'browser-reactivation'
+            & $Node $runner test --grep 'reactivated nested content' 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright-reactivation.log')
+            Assert-Exit "WordPress $version Playwright reactivation"
         } finally { Pop-Location }
         $fixtureTheme = Join-Path $core 'wp-content/themes/blockova-classic-fixture'
         Copy-Item -Recurse -LiteralPath (Join-Path $repo 'tests/php/fixtures/classic-theme') -Destination $fixtureTheme
@@ -240,6 +279,15 @@ function wp_test_path( $path ) {
             throw 'Classic-theme rendering or conditional asset verification failed.'
         }
         Write-Host 'Classic-theme rendering and conditional assets exit=0'
+        $nestedClassic = Invoke-WebRequest -Uri $nestedLink -TimeoutSec 20
+        if ($nestedClassic.StatusCode -ne 200 -or $nestedClassic.Content -notmatch 'wp-block-blockova-accordion-item' -or
+            $nestedClassic.Content -notmatch 'wp-block-blockova-tab-item' -or
+            $nestedClassic.Content -notmatch 'blockova-accordion-view-script' -or
+            $nestedClassic.Content -notmatch 'blockova-tabs-view-script' -or
+            $classicWithout.Content -match 'blockova-(?:accordion|tabs)-(?:view-script|view-style)') {
+            throw 'Classic-theme nested rendering or scoped assets failed.'
+        }
+        Write-Host 'Classic-theme nested markup and assets exit=0'
     } finally {
         if ($server -and !$server.HasExited) { $server.Kill(); $server.WaitForExit() }
         if ($mysql -and !$mysql.HasExited) {

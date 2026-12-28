@@ -15,7 +15,7 @@ pwsh -File scripts/verify-wordpress.ps1 `
   -Chrome <path-to-chrome.exe>
 ```
 
-The runner activates Blockova, runs the PHP query and REST integration tests, and opens the post editor, Site Editor and published pages in Playwright. Test-only content types and a classic fixture theme are loaded in the disposable site. The classic-theme smoke checks require each stylesheet on a page with its block and omit them on a page without Blockova blocks. The runner stops its own services and removes the disposable runtime. Inspect the retained command logs and browser evidence in the specified directory.
+The runner activates Blockova, runs the PHP query, REST and nested registration tests, and opens the post editor, Site Editor and published pages in Playwright. The nested suite covers keyboard interaction, static no-JavaScript content, and a historical-format migration fixture. The runner deactivates and reactivates the plugin in the disposable environment and checks saved-content integrity and editor reopening. Test-only content types and a classic fixture theme exercise the public markup and conditional assets. The runner stops its own services and removes the disposable runtime. Inspect the retained command logs and browser evidence in the specified directory.
 
 ## PHP integration on an existing disposable site
 
@@ -24,6 +24,7 @@ Activate the built plugin on an empty test site and run the test file with WP-CL
 ```sh
 BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file /absolute/path/to/blockova/tests/php/integration.php
 BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file /absolute/path/to/blockova/tests/php/g2-rest.php
+BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file /absolute/path/to/blockova/tests/php/nested-integration.php
 ```
 
 GitHub Actions defines lockfile builds, static checks and isolated PHP/WordPress integration jobs. The workflow matrix is a qualification target. Individual combinations require run evidence before making support claims.

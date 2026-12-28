@@ -38,7 +38,7 @@ jobs:
       - name: Verify production artifacts
         run: |
           npm run build
-          php -r '$manifest=require "build/blocks-manifest.php"; exit(count($manifest) === 2 && isset($manifest["query-grid"], $manifest["content-collection"]) ? 0 : 1);'
+          php -r '$manifest=require "build/blocks-manifest.php"; $keys=array_keys($manifest); sort($keys); exit($keys === ["accordion", "accordion-item", "content-collection", "query-grid", "tab-item", "tabs"] ? 0 : 1);'
           test -f build/blocks/query-grid/render.php
           test -f build/blocks/query-grid/index.asset.php
           test -f build/blocks/content-collection/render.php
@@ -98,3 +98,4 @@ jobs:
           wp plugin activate blockova
           BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/integration.php"
           BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/g2-rest.php"
+          BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/nested-integration.php"
