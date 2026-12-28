@@ -1,0 +1,42 @@
+.wp-block-blockova-tabs > .wp-block-blockova-tab-item {
+	overflow-wrap: anywhere;
+}
+
+.wp-block-blockova-tabs[data-blockova-enhanced="true"] {
+
+	> .blockova-tabs__list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wp--preset--spacing--20, 0.5rem);
+		border-block-end: 1px solid currentcolor;
+	}
+
+	> .blockova-tabs__list > .blockova-tabs__tab {
+		max-inline-size: 100%;
+		padding: 0.5em 0.75em;
+		border: 0;
+		border-block-end: 0.2em solid transparent;
+		border-radius: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		overflow-wrap: anywhere;
+		text-align: start;
+		cursor: pointer;
+	}
+
+	> .blockova-tabs__list > .blockova-tabs__tab[aria-selected="true"] {
+		border-block-end-color: currentcolor;
+		font-weight: 600;
+	}
+
+	> .blockova-tabs__list > .blockova-tabs__tab:focus-visible,
+	> .wp-block-blockova-tab-item:focus-visible {
+		outline: 2px solid currentcolor;
+		outline-offset: 2px;
+	}
+
+	> .wp-block-blockova-tab-item[hidden] {
+		display: none;
+	}
+}

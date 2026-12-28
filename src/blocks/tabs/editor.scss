@@ -1,0 +1,16 @@
+.wp-block-blockova-tabs {
+
+	> .blockova-tabs__editor-navigation {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5em;
+		margin-block-end: 1em;
+	}
+
+	.blockova-tabs__editor-navigation > button {
+		height: auto;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		text-align: start;
+	}
+}

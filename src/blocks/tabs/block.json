@@ -1,0 +1,26 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "blockova/tabs",
+	"title": "Tabs",
+	"category": "blockova",
+	"icon": "index-card",
+	"description": "Organize editable content into labeled panels.",
+	"textdomain": "blockova",
+	"allowedBlocks": [ "blockova/tab-item" ],
+	"attributes": {
+		"defaultIndex": { "type": "integer", "default": 0 },
+		"tabListLabel": { "type": "string", "default": "" }
+	},
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ],
+		"spacing": { "margin": true, "padding": true, "blockGap": true },
+		"color": { "background": true, "text": true },
+		"typography": { "fontSize": true, "lineHeight": true }
+	},
+	"editorScript": "file:./index.js",
+	"editorStyle": "file:./index.css",
+	"viewScript": "file:./view.js",
+	"viewStyle": "file:./style-index.css"
+}

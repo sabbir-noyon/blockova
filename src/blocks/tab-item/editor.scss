@@ -1,0 +1,9 @@
+.wp-block-blockova-tab-item {
+	padding: 0.75em;
+	border: 1px solid currentcolor;
+	overflow-wrap: anywhere;
+
+	> .blockova-tab-item__label {
+		margin-block: 0 0.5em;
+	}
+}
