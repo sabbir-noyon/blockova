@@ -25,6 +25,9 @@ Activate the built plugin on an empty test site and run the test file with WP-CL
 BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file /absolute/path/to/blockova/tests/php/integration.php
 BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file /absolute/path/to/blockova/tests/php/g2-rest.php
 BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file /absolute/path/to/blockova/tests/php/nested-integration.php
+BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file /absolute/path/to/blockova/tests/php/resource-integration.php
 ```
 
 GitHub Actions defines lockfile builds, static checks and isolated PHP/WordPress integration jobs. The workflow matrix is a qualification target. Individual combinations require run evidence before making support claims.
+
+The browser runner exercises actual Resource Library insertion, native GET fallback, isolated synced and template instances, live filtering, pagination, and failure recovery. The disposable fixture can simulate a signing-salt change to verify recovery from a cached page. The fixture is excluded from plugin installations.

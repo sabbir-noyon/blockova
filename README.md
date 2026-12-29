@@ -6,6 +6,7 @@ Blockova adds native editorial blocks to WordPress for displaying live public li
 - **Content Collection** lets editors search for up to 12 public items, order them with explicit controls and choose a list or card layout. Unavailable items are omitted from published pages. Editors can remove missing selections and search for replacements.
 - **Accordion** provides native disclosure sections with editable nested blocks and optional exclusive opening.
 - **Tabs** lets editors organize rich content in named panels and choose the initial panel. The public interface supports keyboard navigation and leaves the saved sections readable without JavaScript.
+- **Resource Library** lets visitors search and filter public resources, with numbered pagination and an equivalent form-and-link workflow without JavaScript.
 
 ## Requirements
 
@@ -41,6 +42,8 @@ The PHP integration and Playwright suites create disposable fixtures. Run them a
 See [read-only REST contracts](docs/rest.md) for preview permissions and public resource query descriptors.
 
 See [Accordion and Tabs](docs/nested-blocks.md) for editing, keyboard controls and saved-content behavior.
+
+See [Resource Library](docs/resource-library.md) for setup, search, GET navigation, and cache recovery.
 
 ## License
 
