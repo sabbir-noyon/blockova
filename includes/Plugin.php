@@ -7,6 +7,7 @@
 
 namespace Blockova;
 
+use Blockova\Content\ResourceRequest;
 use Blockova\Http\Preview;
 
 defined( 'ABSPATH' ) || exit;
@@ -30,6 +31,7 @@ final class Plugin {
 		add_filter( 'register_block_type_args', array( self::class, 'scope_accordion_script' ), 10, 2 );
 		add_filter( 'render_block_blockova/accordion', array( self::class, 'enqueue_exclusive_script' ), 10, 2 );
 		add_action( 'rest_api_init', array( Preview::class, 'register' ) );
+		add_action( 'template_redirect', array( ResourceRequest::class, 'prevent_cache' ), 1 );
 	}
 
 	/**

@@ -57,8 +57,26 @@ final class ResourceFeed {
 			return $configuration;
 		}
 
-		$term = $request['term'];
-		if ( null !== $term ) {
+		$result = self::page( $configuration, $request['term'] ?? 0, $request['search'], $request['page'] );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$response = new WP_REST_Response( $result );
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Apply one visitor filter and run the same bounded query for GET and REST.
+	 *
+	 * @param array<string, mixed> $configuration Server-approved fixed query.
+	 * @param int                  $term Visitor term, or 0 for the whole configured scope.
+	 * @param string               $search Validated search text.
+	 * @param int                  $page Requested page.
+	 * @return array{items: list<array<string,mixed>>, page: int, total: int, totalPages: int, accessibleTotal: int}|WP_Error
+	 */
+	public static function page( array $configuration, int $term, string $search, int $page ): array|WP_Error {
+		if ( 0 < $term ) {
 			$type     = $configuration['postType'];
 			$taxonomy = $configuration['taxonomy'];
 			$terms    = $configuration['termIds'];
@@ -71,11 +89,8 @@ final class ResourceFeed {
 			$configuration['termIds'] = array( $term );
 		}
 
-		$configuration['search'] = $request['search'];
-		$spec                    = QuerySpec::from_attributes( $configuration, $request['page'] );
-		$response                = new WP_REST_Response( PublicContent::page( $spec ) );
-		$response->header( 'Cache-Control', 'no-store' );
-		return $response;
+		$configuration['search'] = $search;
+		return PublicContent::page( QuerySpec::from_attributes( $configuration, $page ) );
 	}
 
 	/**

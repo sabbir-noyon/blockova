@@ -71,7 +71,7 @@ final class ResourceDescriptor {
 	 * @return array<string, mixed>|WP_Error
 	 */
 	private static function claims( array $settings ): array|WP_Error {
-		$defaults = array(
+		$defaults           = array(
 			'postType' => 'post',
 			'taxonomy' => '',
 			'termIds'  => array(),
@@ -79,6 +79,10 @@ final class ResourceDescriptor {
 			'orderBy'  => 'date',
 			'order'    => 'desc',
 		);
+		$has_excerpt_length = array_key_exists( 'excerptLength', $settings );
+		if ( $has_excerpt_length ) {
+			$defaults['excerptLength'] = QuerySpec::DEFAULT_EXCERPT;
+		}
 		if ( array_diff_key( $settings, $defaults ) ) {
 			return self::invalid();
 		}
@@ -92,6 +96,7 @@ final class ResourceDescriptor {
 			|| $query['perPage'] > QuerySpec::MAX_PER_PAGE
 			|| ! in_array( $query['orderBy'], QuerySpec::ORDER_FIELDS, true )
 			|| ! in_array( $query['order'], QuerySpec::DIRECTIONS, true )
+			|| ( $has_excerpt_length && ( ! is_int( $query['excerptLength'] ) || $query['excerptLength'] < 0 || $query['excerptLength'] > QuerySpec::MAX_EXCERPT ) )
 			|| ! is_array( $query['termIds'] )
 			|| ! array_is_list( $query['termIds'] )
 			|| count( $query['termIds'] ) > QuerySpec::MAX_PER_PAGE

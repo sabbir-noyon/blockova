@@ -1,0 +1,109 @@
+.wp-block-blockova-resource-library {
+
+	.blockova-resource-library__form,
+	.blockova-resource-library__pages > ul,
+	.blockova-resource-library__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75em;
+		align-items: end;
+		margin-block: 1em;
+	}
+
+	.blockova-resource-library__pages > ul {
+		list-style: none;
+		padding-inline-start: 0;
+	}
+
+	.blockova-resource-library__field {
+		display: grid;
+		gap: 0.25em;
+		min-inline-size: 0;
+		max-inline-size: 100%;
+	}
+
+	label,
+	button,
+	select,
+	input,
+	a {
+		overflow-wrap: anywhere;
+	}
+
+	button,
+	select,
+	input {
+		font: inherit;
+		max-inline-size: 100%;
+	}
+
+	:where(a, button, select, input):focus-visible,
+	[data-blockova-results-heading]:focus-visible {
+		outline: 2px solid currentcolor;
+		outline-offset: 3px;
+	}
+
+	[aria-current="page"] {
+		font-weight: 700;
+		text-decoration-thickness: 0.16em;
+	}
+
+	.blockova-resource-library__page {
+		display: inline-grid;
+		place-items: center;
+		min-inline-size: 2.5rem;
+		min-block-size: 2.5rem;
+	}
+
+	.blockova-resource-library__items {
+		display: grid;
+		grid-template-columns: var(--blockova-columns-desktop, repeat(auto-fit, minmax(min(100%, 14rem), 1fr)));
+		gap: var(--blockova-grid-gap, var(--wp--style--block-gap, 1.25rem));
+		padding-inline-start: 0;
+		margin-block: 0;
+		list-style: none;
+	}
+
+	.blockova-resource-library__item {
+		display: grid;
+		align-content: start;
+		gap: 0.5em;
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.blockova-resource-library__image {
+		display: block;
+		inline-size: 100%;
+		block-size: auto;
+		aspect-ratio: var(--blockova-image-ratio, auto);
+		object-fit: cover;
+	}
+
+	.blockova-resource-library__title,
+	.blockova-resource-library__excerpt {
+		margin-block: 0;
+	}
+
+	.blockova-resource-library__date {
+		font-size: 0.875em;
+	}
+
+	[hidden] {
+		display: none;
+	}
+}
+
+@media (max-width: 900px) {
+
+	.wp-block-blockova-resource-library .blockova-resource-library__items {
+		grid-template-columns: var(--blockova-columns-tablet, repeat(auto-fit, minmax(min(100%, 14rem), 1fr)));
+	}
+}
+
+@media (max-width: 600px) {
+
+	.wp-block-blockova-resource-library .blockova-resource-library__items {
+		grid-template-columns: var(--blockova-columns-mobile, minmax(0, 1fr));
+	}
+}
