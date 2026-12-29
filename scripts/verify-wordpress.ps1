@@ -82,7 +82,7 @@ foreach ($version in $WordPressVersions) {
     $mysql = $null
     $server = $null
     $environmentKeys = @('MYSQL_PWD', 'BLOCKOVA_TEST_ALLOW_FIXTURES', 'BLOCKOVA_E2E_DB_PASSWORD', 'BLOCKOVA_E2E_DB_PORT', 'BLOCKOVA_E2E_ADMIN_PASSWORD',
-        'BLOCKOVA_E2E_URL', 'BLOCKOVA_E2E_CHROME', 'BLOCKOVA_E2E_OUTPUT', 'BLOCKOVA_E2E_POST_ID', 'BLOCKOVA_E2E_EDITORIAL', 'BLOCKOVA_E2E_NESTED', 'BLOCKOVA_E2E_LEGACY')
+        'BLOCKOVA_E2E_URL', 'BLOCKOVA_E2E_CHROME', 'BLOCKOVA_E2E_OUTPUT', 'BLOCKOVA_E2E_POST_ID', 'BLOCKOVA_E2E_EDITORIAL', 'BLOCKOVA_E2E_NESTED', 'BLOCKOVA_E2E_LEGACY', 'BLOCKOVA_E2E_RESOURCE')
     $previousEnvironment = @{}
     foreach ($key in $environmentKeys) { $previousEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 
@@ -178,6 +178,8 @@ require_once __DIR__ . '/wp-settings.php';
             Assert-Exit 'WordPress public endpoint integration'
             & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/nested-integration.php')
             Assert-Exit 'WordPress nested registration integration'
+            & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/resource-integration.php')
+            Assert-Exit 'WordPress resource module and SSR integration'
             $nested = & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/fixtures/prepare-nested.php')
             Assert-Exit 'Seed nested editor and Site Editor fixtures'
             $env:BLOCKOVA_E2E_NESTED = $nested -join ''
@@ -190,6 +192,10 @@ require_once __DIR__ . '/wp-settings.php';
             Assert-Exit 'Seed editorial browser fixtures'
             $env:BLOCKOVA_E2E_EDITORIAL = $editorial -join ''
             if (!(ConvertFrom-Json $env:BLOCKOVA_E2E_EDITORIAL).page) { throw 'Editorial fixture page is missing.' }
+            $resource = & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/fixtures/prepare-resource.php')
+            Assert-Exit 'Seed Resource Library browser fixtures'
+            $env:BLOCKOVA_E2E_RESOURCE = $resource -join ''
+            if (!(ConvertFrom-Json $env:BLOCKOVA_E2E_RESOURCE).page) { throw 'Resource fixture page is missing.' }
         } finally {
             [Environment]::SetEnvironmentVariable('BLOCKOVA_TEST_ALLOW_FIXTURES', $previousEnvironment['BLOCKOVA_TEST_ALLOW_FIXTURES'], 'Process')
         }
@@ -288,6 +294,13 @@ function wp_test_path( $path ) {
             throw 'Classic-theme nested rendering or scoped assets failed.'
         }
         Write-Host 'Classic-theme nested markup and assets exit=0'
+        $classicResource = Invoke-WebRequest -Uri ((ConvertFrom-Json $env:BLOCKOVA_E2E_RESOURCE).url) -TimeoutSec 20
+        if ($classicResource.StatusCode -ne 200 -or $classicResource.Content -notmatch 'Alder Handbook' -or
+            $classicResource.Content -notmatch 'blockova-resource-library-view-script-module' -or
+            $classicWithout.Content -match 'blockova-resource-library') {
+            throw 'Classic-theme resource content or scoped assets failed.'
+        }
+        Write-Host 'Classic-theme resource SSR and assets exit=0'
     } finally {
         if ($server -and !$server.HasExited) { $server.Kill(); $server.WaitForExit() }
         if ($mysql -and !$mysql.HasExited) {

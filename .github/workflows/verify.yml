@@ -38,11 +38,13 @@ jobs:
       - name: Verify production artifacts
         run: |
           npm run build
-          php -r '$manifest=require "build/blocks-manifest.php"; $keys=array_keys($manifest); sort($keys); exit($keys === ["accordion", "accordion-item", "content-collection", "query-grid", "tab-item", "tabs"] ? 0 : 1);'
+          php -r '$manifest=require "build/blocks-manifest.php"; $keys=array_keys($manifest); sort($keys); exit($keys === ["accordion", "accordion-item", "content-collection", "query-grid", "resource-library", "tab-item", "tabs"] ? 0 : 1);'
           test -f build/blocks/query-grid/render.php
           test -f build/blocks/query-grid/index.asset.php
           test -f build/blocks/content-collection/render.php
           test -f build/blocks/content-collection/index.asset.php
+          test -f build/blocks/resource-library/render.php
+          php -r '$asset=require "build/blocks/resource-library/view.asset.php"; exit(in_array("@wordpress/interactivity", $asset["dependencies"], true) ? 0 : 1);'
 
   wordpress:
     runs-on: ubuntu-24.04
@@ -99,3 +101,4 @@ jobs:
           BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/integration.php"
           BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/g2-rest.php"
           BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/nested-integration.php"
+          BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/resource-integration.php"

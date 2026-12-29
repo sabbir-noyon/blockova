@@ -15,8 +15,8 @@ $blockova_types    = array_filter(
 	static fn( string $name ): bool => str_starts_with( $name, 'blockova/' )
 );
 sort( $blockova_types );
-if ( array( 'blockova/accordion', 'blockova/accordion-item', 'blockova/content-collection', 'blockova/query-grid', 'blockova/tab-item', 'blockova/tabs' ) !== $blockova_types ) {
-	WP_CLI::error( 'Expected exactly six Blockova registrations.' );
+if ( array( 'blockova/accordion', 'blockova/accordion-item', 'blockova/content-collection', 'blockova/query-grid', 'blockova/resource-library', 'blockova/tab-item', 'blockova/tabs' ) !== $blockova_types ) {
+	WP_CLI::error( 'Expected exactly seven Blockova registrations.' );
 }
 
 foreach ( array(
@@ -47,4 +47,4 @@ foreach ( array( 'blockova/query-grid', 'blockova/content-collection' ) as $bloc
 		WP_CLI::error( 'The editorial blocks must retain dynamic, script-free public rendering.' );
 	}
 }
-WP_CLI::success( 'Six native registrations, nested static contracts and editorial asset scope verified.' );
+WP_CLI::success( 'Native registrations, nested static contracts and editorial asset scope verified.' );
