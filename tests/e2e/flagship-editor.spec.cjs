@@ -1,3 +1,4 @@
+const fs = require( 'node:fs' );
 const { test, expect } = require( '@playwright/test' );
 
 const canvas = ( page ) => page.frameLocator( 'iframe[name="editor-canvas"]' );
@@ -127,7 +128,7 @@ test( 'keeps Query Grid and Resource Library cards readable inside a narrow Gute
 		}
 		await page.screenshot( { path: testInfo.outputPath( `narrow-columns-${ device }-${ inspector }.png` ) } );
 	}
-	await testInfo.attach( 'canvas-widths', { body: JSON.stringify( observations, null, 2 ), contentType: 'application/json' } );
+	fs.writeFileSync( testInfo.outputPath( 'canvas-widths.json' ), JSON.stringify( observations, null, 2 ) );
 	await page.setViewportSize( { width: 1440, height: 900 } );
 	await page.evaluate( () => window.wp.data.dispatch( 'core/editor' ).setDeviceType( 'Desktop' ) );
 	await publish( page );
