@@ -13,27 +13,32 @@
 	}
 
 	.blockova-resource-library__form {
-		margin-block: 1em;
+		gap: 1em;
+		margin-block: 0 var(--blockova-inset);
 		padding: var(--blockova-inset);
+		border: 1px solid currentcolor;
+		border-color: var(--blockova-rule);
 		border-block-start: 0.2em solid currentcolor;
 		background-color: var(--blockova-tint);
 	}
 
 	.blockova-resource-library__actions {
+		gap: 0.5em 0.9em;
 		min-inline-size: 0;
 		align-items: center;
 	}
 
 	.blockova-resource-library__pages > ul {
-		margin-block: 1em 0;
+		gap: 0.45em;
+		margin-block: var(--blockova-inset) 0;
 		list-style: none;
 		padding-inline-start: 0;
 	}
 
 	.blockova-resource-library__field {
 		display: grid;
-		flex: 1 1 12em;
-		gap: 0.35em;
+		flex: 1 1 14em;
+		gap: 0.4em;
 		min-inline-size: 0;
 		max-inline-size: 100%;
 	}
@@ -42,7 +47,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	label {
+	.blockova-resource-library__field > label {
 		font-weight: 600;
 	}
 
@@ -56,26 +61,29 @@
 	}
 
 	:where(input[type="search"], select, button) {
-		padding-block: 0.5em;
-		padding-inline: 0.65em;
+		padding-block: 0.55em;
+		padding-inline: 0.8em;
 		border: 1px solid currentcolor;
 		border-radius: 0;
 		background: transparent;
 	}
 
-	button {
+	:where(button) {
 		font-weight: 600;
-		background-color: var(--blockova-tint);
+		border-block-end-width: 0.18em;
+		background-color: var(--blockova-active);
 		cursor: pointer;
 	}
 
-	button:hover {
-		@include editorial.link;
+	:where(button:hover) {
+		text-decoration-line: underline;
+		text-underline-offset: 0.18em;
 	}
 
 	select:has(option:checked:not([value="0"])) {
 		font-weight: 600;
-		border-block-end-width: 0.15em;
+		border-block-end-width: 0.18em;
+		background-color: var(--blockova-active);
 	}
 
 	:where(select option) {
@@ -111,11 +119,11 @@
 	.blockova-resource-library__page[aria-current="page"] {
 		font-weight: 700;
 		border-block-end-color: currentcolor;
-		background-color: var(--blockova-tint);
+		background-color: var(--blockova-active);
 	}
 
 	.blockova-resource-library__heading {
-		margin-block: 0 0.4em;
+		margin-block: 0 0.3em;
 		overflow-wrap: anywhere;
 	}
 
@@ -125,7 +133,12 @@
 	}
 
 	.blockova-resource-library__status p {
-		margin-block: 0 0.75em;
+		margin-block: 0 0.85em;
+	}
+
+	.blockova-resource-library__count {
+		font-size: 0.9em;
+		font-weight: 600;
 	}
 
 	.blockova-resource-library__loading,
@@ -138,16 +151,21 @@
 		margin-block-end: var(--blockova-inset);
 		border-inline-start-style: double;
 		border-inline-start-width: 0.35em;
+		background-color: var(--blockova-active);
 	}
 
 	.blockova-resource-library__error p {
 		margin-block: 0 0.75em;
 	}
 
-	.blockova-resource-library__error > a {
+	.blockova-resource-library__error > a:not([hidden]) {
 		display: inline-flex;
 		align-items: center;
 		min-block-size: var(--blockova-target);
+	}
+
+	.blockova-resource-library__error > button:not([hidden]) + a {
+		margin-inline-start: 0.75em;
 	}
 
 	.blockova-resource-library__items {
@@ -163,15 +181,23 @@
 		@include editorial.card;
 	}
 
+	.blockova-resource-library__item:not(:has(> img:not([hidden]))) {
+		@include editorial.text-card;
+	}
+
 	.blockova-resource-library__image {
 		@include editorial.card-image;
 
-		aspect-ratio: var(--blockova-image-ratio, auto);
+		aspect-ratio: var(--blockova-image-ratio, revert-layer);
 	}
 
-	.blockova-resource-library__title,
+	.blockova-resource-library__title {
+		@include editorial.card-title;
+	}
+
 	.blockova-resource-library__excerpt {
 		margin-block: 0;
+		text-wrap: pretty;
 	}
 
 	.blockova-resource-library__date {
