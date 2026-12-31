@@ -7,8 +7,7 @@ param(
     [Parameter(Mandatory)] [string] $Node,
     [Parameter(Mandatory)] [string] $NpmCli,
     [string] $SourceCommit = 'HEAD',
-    [switch] $UpgradeBaseline,
-    [switch] $ReuseLockedNodeModules
+    [switch] $UpgradeBaseline
 )
 
 $ErrorActionPreference = 'Stop'
@@ -95,34 +94,10 @@ try {
     Assert-ReleaseCommand 'Read Composer version'
     Push-Location -LiteralPath $source
     try {
-        if ($ReuseLockedNodeModules) {
-            $workspaceLock = Get-FileHash -LiteralPath (Join-Path $repo 'package-lock.json') -Algorithm SHA256
-            $sourceLock = Get-FileHash -LiteralPath (Join-Path $source 'package-lock.json') -Algorithm SHA256
-            if ($workspaceLock.Hash -cne $sourceLock.Hash) { throw 'Workspace and source revision locks differ.' }
-            $nodeModules = (Resolve-Path -LiteralPath (Join-Path $repo 'node_modules')).Path
-            $manifest = Get-Content -LiteralPath (Join-Path $nodeModules '.package-lock.json') -Raw | ConvertFrom-Json -AsHashtable
-            $locked = Get-Content -LiteralPath $sourceLock.Path -Raw | ConvertFrom-Json -AsHashtable
-            foreach ($package in $manifest.packages.GetEnumerator()) {
-                if (!$locked.packages.Contains($package.Key) -or
-                    $locked.packages[$package.Key].version -cne $package.Value.version -or
-                    $locked.packages[$package.Key].integrity -cne $package.Value.integrity) {
-                    throw "Installed npm entry differs from the source revision lock: $($package.Key)"
-                }
-            }
-            foreach ($name in $npm.devDependencies.PSObject.Properties.Name) {
-                if ($manifest.packages["node_modules/$name"].version -cne $npm.devDependencies.$name -or
-                    !(Test-Path -LiteralPath (Join-Path $nodeModules "$name/package.json") -PathType Leaf)) {
-                    throw "Pinned direct npm build dependency is not installed: $name"
-                }
-            }
-            $link = Join-Path $source 'node_modules'
-            New-Item -ItemType Junction -Path $link -Target $nodeModules | Out-Null
-            $linkedModules = $link
-            Write-Host 'Reusing the installed npm tree verified against the source revision lock.'
-        } else {
-            & $Node $NpmCli ci --no-audit --prefer-offline
-            Assert-ReleaseCommand 'Install locked npm build tools'
-        }
+        & $Node $NpmCli ci --ignore-scripts --no-audit --prefer-offline
+        Assert-ReleaseCommand 'Install locked npm build tools'
+        & $Php $ComposerPhar config autoloader-suffix ("Blockova" + $head)
+        Assert-ReleaseCommand 'Pin the release autoloader suffix'
         & $Node $NpmCli run build
         Assert-ReleaseCommand 'Build production assets'
         & $Php $ComposerPhar install --no-dev --no-interaction --no-plugins --no-scripts --prefer-dist --optimize-autoloader
@@ -135,6 +110,7 @@ try {
         Copy-RuntimeFile 'THIRD-PARTY-NOTICES.txt' 'THIRD-PARTY-NOTICES.md'
     } else {
         Copy-RuntimeFile 'readme.txt'
+        Copy-RuntimeFile 'composer.json'
         Copy-RuntimeFile 'THIRD-PARTY-NOTICES.txt'
     }
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'includes') -File -Recurse -Filter '*.php') {
@@ -225,7 +201,6 @@ try {
     Write-Host "Verified archive $zipPath ($($manifest.bytes) bytes, $($manifest.fileCount) files). SHA-256 $($manifest.sha256)."
 } finally {
     [Environment]::SetEnvironmentVariable('Path', $previousPath, 'Process')
-    if ($linkedModules) { [IO.Directory]::Delete($linkedModules) }
     $resolvedWork = (Resolve-Path -LiteralPath $work).Path
     if ($resolvedWork -ne $work -or (Split-Path -Leaf $resolvedWork) -notmatch '^blockova-pack-[a-f0-9]{32}$') {
         throw 'Package cleanup target does not match the owned temporary directory.'

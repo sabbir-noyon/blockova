@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory)] [string] $Chrome,
     [ValidateSet('6.8.13', '7.2')] [string[]] $WordPressVersions = @('6.8.13', '7.2'),
     [string] $ReleaseArchive,
-    [string] $UpgradeFromArchive
+    [string] $UpgradeFromArchive,
+    [switch] $NativeUploadOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,7 +28,7 @@ $Node = (Resolve-Path -LiteralPath $Node).Path
 $Chrome = (Resolve-Path -LiteralPath $Chrome).Path
 $wpCli = (Resolve-Path -LiteralPath (Join-Path $evidence 'wp-cli-2.12.0.phar')).Path
 $runner = (Resolve-Path -LiteralPath (Join-Path $repo 'node_modules/@playwright/test/cli.js')).Path
-if (!(Test-Path -LiteralPath (Join-Path $repo 'build/blocks-manifest.php') -PathType Leaf)) {
+if (!$ReleaseArchive -and !(Test-Path -LiteralPath (Join-Path $repo 'build/blocks-manifest.php') -PathType Leaf)) {
     throw 'Build the plugin before running WordPress verification.'
 }
 
@@ -121,7 +122,51 @@ function Start-LoggedProcess([string] $Executable, [string[]] $Arguments, [strin
         -RedirectStandardError (Join-Path $runDirectory "$Name.stderr.log")
 }
 
+function Start-IsolatedHttpServer {
+    $router = Join-Path $state 'router.php'
+    $routerCode = @'
+<?php
+$root = $_SERVER['DOCUMENT_ROOT'];
+$requested = realpath( $root . parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) );
+if ( $requested && str_starts_with( wp_test_path( $requested ), wp_test_path( $root ) . '/' ) && is_file( $requested ) ) {
+    return false;
+}
+if ( preg_match( '#/$#', parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) ) && $requested && str_starts_with( wp_test_path( $requested ), wp_test_path( $root ) . '/' ) && is_file( $requested . '/index.php' ) ) {
+    return false;
+}
+require $root . '/index.php';
+
+function wp_test_path( $path ) {
+    return str_replace( '\\', '/', $path );
+}
+'@
+    [IO.File]::WriteAllText($router, $routerCode)
+    $serverFlags = $phpFlags
+    if ($NativeUploadOnly) {
+        # Keep expected offline update warnings in the server log so native redirects can send headers.
+        $serverFlags += @('-d', 'display_errors=0', '-d', 'log_errors=1')
+    }
+    return Start-LoggedProcess $Php ($serverFlags + @('-S', "127.0.0.1:$httpPort", '-t', $core, $router)) 'php-server'
+}
+
+function Wait-IsolatedHttpServer([Diagnostics.Process] $Process) {
+    $landingResponse = $null
+    for ($attempt = 0; $attempt -lt 30 -and !$landingResponse; $attempt++) {
+        try { $landingResponse = Invoke-WebRequest -Uri $siteUrl -TimeoutSec 4 } catch {
+            if ($Process.HasExited) { throw 'Isolated PHP HTTP server exited.' }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+    if ($Process.HasExited -or !$landingResponse -or $landingResponse.StatusCode -ne 200 -or
+        !$landingResponse.Content.Contains('Blockova verification')) {
+        throw 'The owned WordPress homepage did not respond with the expected site title.'
+    }
+}
+
 if ($UpgradeFromArchive -and !$ReleaseArchive) { throw 'Specify -ReleaseArchive when qualifying an upgrade.' }
+if ($NativeUploadOnly -and (!$ReleaseArchive -or $UpgradeFromArchive)) {
+    throw '-NativeUploadOnly requires one candidate archive and no upgrade archive.'
+}
 $releasePackage = if ($ReleaseArchive) { Read-ReleasePackage $ReleaseArchive $false }
 $baselinePackage = if ($UpgradeFromArchive) { Read-ReleasePackage $UpgradeFromArchive $true }
 if ($baselinePackage -and $baselinePackage.manifest.sha256 -ceq $releasePackage.manifest.sha256) {
@@ -216,6 +261,9 @@ define( 'DISABLE_WP_CRON', true );
 $table_prefix = 'wp_';
 require_once __DIR__ . '/wp-settings.php';
 '@
+        if ($NativeUploadOnly) {
+            $config = $config.Replace("define( 'DISALLOW_FILE_MODS', true );", "define( 'FS_METHOD', 'direct' );")
+        }
         [IO.File]::WriteAllText((Join-Path $core 'wp-config.php'), $config)
         $wpArgs = @($phpFlags) + @($wpCli, "--path=$core", "--url=$siteUrl")
         & $Php @wpArgs core install '--title=Blockova verification' '--admin_user=blockova_test' "--admin_password=$editorPassword" '--admin_email=blockova@example.invalid' --skip-email 2>$null
@@ -241,17 +289,63 @@ require_once __DIR__ . '/wp-settings.php';
         $muPlugins = Join-Path $core 'wp-content/mu-plugins'
         [void] [IO.Directory]::CreateDirectory($muPlugins)
         Copy-Item -LiteralPath (Join-Path $repo 'tests/php/fixtures/editorial-types.php') -Destination $muPlugins
+        if ($NativeUploadOnly) {
+            $offlineUpdates = @'
+<?php
+// Core update lookups are absent from the isolated upload test.
+add_filter(
+    'pre_http_request',
+    static function ( $result, $args, $url ) {
+        if ( 'api.wordpress.org' !== wp_parse_url( $url, PHP_URL_HOST ) ||
+            '/plugins/update-check/1.1/' !== wp_parse_url( $url, PHP_URL_PATH ) ) {
+            return $result;
+        }
+        return array(
+            'headers'  => array(),
+            'body'     => '{"plugins":{},"no_update":{},"translations":[]}',
+            'response' => array( 'code' => 200, 'message' => 'OK' ),
+            'cookies'  => array(),
+            'filename' => null,
+        );
+    },
+    10,
+    3
+);
+'@
+            [IO.File]::WriteAllText((Join-Path $muPlugins 'offline-update-fixture.php'), $offlineUpdates)
+        }
         $plugin = Join-Path $core 'wp-content/plugins/blockova'
         if ($releasePackage) {
             if (Test-Path -LiteralPath $plugin) { throw 'Blockova directory exists before clean installation.' }
             & $Php @wpArgs plugin is-installed blockova
             if ($LASTEXITCODE -ne 1) { throw 'Expected Blockova to be absent before installation.' }
+            if ($NativeUploadOnly) {
+                & $Php @wpArgs theme mod set blockova_fixture_release_layout preserved
+                Assert-Exit 'Prepare an existing theme setting for the upload comparison'
+                & $Php @wpArgs eval 'wp_get_custom_css_post();'
+                Assert-Exit 'Prime the native custom-CSS lookup cache before opening administration'
+            }
             $initialState = Get-ReleaseSiteState
             $initialPackage = if ($baselinePackage) { $baselinePackage } else { $releasePackage }
-            & $Php @wpArgs plugin install $initialPackage.path --activate
-            Assert-Exit 'WordPress clean installation and activation of the exact ZIP'
+            if ($NativeUploadOnly) {
+                $server = Start-IsolatedHttpServer
+                Wait-IsolatedHttpServer $server
+                & $Node (Join-Path $repo 'tests/release/upload-plugin.cjs') $initialPackage.path $env:BLOCKOVA_E2E_OUTPUT 2>&1 |
+                    Tee-Object -FilePath (Join-Path $runDirectory 'playwright-upload.log')
+                Assert-Exit 'Native administration upload and activation of the exact ZIP'
+            } else {
+                & $Php @wpArgs plugin install $initialPackage.path --activate
+                Assert-Exit 'WordPress clean installation and activation of the exact ZIP'
+            }
             Assert-InstalledPackage $initialPackage
-            if ($initialState -cne (Get-ReleaseSiteState)) { throw 'Plugin installation altered existing site content or settings.' }
+            $installedState = Get-ReleaseSiteState
+            if ($initialState -cne $installedState) {
+                $before = ConvertFrom-Json $initialState -AsHashtable
+                $after = ConvertFrom-Json $installedState -AsHashtable
+                $changed = $before.Keys | Where-Object { $before[$_] -cne $after[$_] }
+                Write-Host "Changed site state keys: $($changed -join ', ')"
+                throw 'Plugin installation altered existing site content or settings.'
+            }
             Write-Host 'Activation preserved existing site content, theme and front-page configuration.'
         } else {
             [void] [IO.Directory]::CreateDirectory($plugin)
@@ -273,6 +367,15 @@ require_once __DIR__ . '/wp-settings.php';
         $activeTheme = & $Php @wpArgs theme list --status=active --field=name
         Assert-Exit 'Active theme inventory'
         Write-Host "Active theme: $activeTheme"
+        if ($NativeUploadOnly) {
+            $registered = & $Php @wpArgs eval 'echo implode( "\n", array_filter( array_keys( WP_Block_Type_Registry::get_instance()->get_all_registered() ), static fn ( $name ) => str_starts_with( $name, "blockova/" ) ) );'
+            Assert-Exit 'CLI inventory after native upload'
+            $expectedBlocks = @('accordion', 'accordion-item', 'content-collection', 'query-grid', 'resource-library', 'tab-item', 'tabs')
+            $difference = Compare-Object ($expectedBlocks | ForEach-Object { "blockova/$_" }) $registered
+            if ($difference) { throw 'Unexpected native upload block registrations.' }
+            Write-Host 'All seven expected Blockova registrations confirmed after native upload.'
+            continue
+        }
         $env:BLOCKOVA_TEST_ALLOW_FIXTURES = '1'
         try {
             & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/integration.php')
@@ -307,42 +410,50 @@ require_once __DIR__ . '/wp-settings.php';
         Assert-Exit 'Create editor page'
         if (($pageId -join '') -notmatch '^[1-9][0-9]*$') { throw 'Missing editor page ID.' }
         $env:BLOCKOVA_E2E_POST_ID = $pageId -join ''
-        $router = Join-Path $state 'router.php'
-        $routerCode = @'
-<?php
-$root = $_SERVER['DOCUMENT_ROOT'];
-$requested = realpath( $root . parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) );
-if ( $requested && str_starts_with( wp_test_path( $requested ), wp_test_path( $root ) . '/' ) && is_file( $requested ) ) {
-    return false;
-}
-if ( preg_match( '#/$#', parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) ) && $requested && str_starts_with( wp_test_path( $requested ), wp_test_path( $root ) . '/' ) && is_file( $requested . '/index.php' ) ) {
-    return false;
-}
-require $root . '/index.php';
-
-function wp_test_path( $path ) {
-    return str_replace( '\\', '/', $path );
-}
-'@
-        [IO.File]::WriteAllText($router, $routerCode)
-        $server = Start-LoggedProcess $Php ($phpFlags + @('-S', "127.0.0.1:$httpPort", '-t', $core, $router)) 'php-server'
-        $landingResponse = $null
-        for ($attempt = 0; $attempt -lt 30 -and !$landingResponse; $attempt++) {
-            try { $landingResponse = Invoke-WebRequest -Uri $siteUrl -TimeoutSec 4 } catch {
-                if ($server.HasExited) { throw 'Isolated PHP HTTP server exited.' }
-                Start-Sleep -Milliseconds 300
-            }
+        $server = Start-IsolatedHttpServer
+        Wait-IsolatedHttpServer $server
+        if (!$baselinePackage) {
+            Push-Location -LiteralPath $repo
+            try {
+                & $Node $runner test --grep-invert 'reactivated nested content|classic theme editing' 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright.log')
+                Assert-Exit "WordPress $version Playwright"
+            } finally { Pop-Location }
         }
-        if ($server.HasExited -or !$landingResponse -or $landingResponse.StatusCode -ne 200 -or
-            !$landingResponse.Content.Contains('Blockova verification')) {
-            throw 'The owned WordPress homepage did not respond with the expected site title.'
-        }
-        Push-Location -LiteralPath $repo
-        try {
-            & $Node $runner test --grep-invert 'reactivated nested content|classic theme editing' 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright.log')
-            Assert-Exit "WordPress $version Playwright"
-        } finally { Pop-Location }
         $nestedPage = (ConvertFrom-Json $env:BLOCKOVA_E2E_NESTED).page
+        if ($baselinePackage) {
+            $editorialPage = (ConvertFrom-Json $env:BLOCKOVA_E2E_EDITORIAL).page
+            & $Php @wpArgs theme mod set blockova_fixture_release_layout preserved
+            Assert-Exit 'Set existing theme customization fixture'
+            $resourcePage = (ConvertFrom-Json $env:BLOCKOVA_E2E_RESOURCE).page
+            $upgradeCases = [ordered] @{
+                query = [int] $pageId
+                collection = [int] $editorialPage
+                nested = [int] $nestedPage
+                resource = [int] $resourcePage
+                legacy = [int] $legacy
+            }
+            if (@($upgradeCases.Values | Where-Object { $_ -le 0 }).Count -gt 0) { throw 'Upgrade fixture IDs are invalid.' }
+            $upgradeEvidence = Join-Path $runDirectory 'browser-upgrade'
+            [void] [IO.Directory]::CreateDirectory($upgradeEvidence)
+            $casesPath = Join-Path $upgradeEvidence 'pages.json'
+            $upgradeCases | ConvertTo-Json | Set-Content -LiteralPath $casesPath -Encoding utf8
+            $upgradeRunner = Join-Path $repo 'tests/release/reopen-upgrade.cjs'
+            & $Node $upgradeRunner $casesPath --prepare 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright-baseline-fixtures.log')
+            Assert-Exit "WordPress $version author fixtures on the accepted G5 build"
+            $snapshot = Get-ReleaseSiteState @($upgradeCases.Values)
+            & $Php @wpArgs plugin install $releasePackage.path --force --activate
+            Assert-Exit 'WordPress replacement of the accepted G5 ZIP by the exact candidate ZIP'
+            Assert-InstalledPackage $releasePackage
+            if ($snapshot -cne (Get-ReleaseSiteState @($upgradeCases.Values))) {
+                throw 'Upgrade altered saved block content, theme customization or site settings.'
+            }
+            Write-Host 'Upgrade preserved five saved fixtures, the theme settings and site content inventory.'
+            & $Node $upgradeRunner $casesPath 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright-upgrade.log')
+            Assert-Exit "WordPress $version upgrade editor and frontend persistence"
+            $postUpgrade = Get-ReleaseSiteState @($upgradeCases.Values)
+            [ordered] @{ before = (ConvertFrom-Json $snapshot); afterNativeResave = (ConvertFrom-Json $postUpgrade) } |
+                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $upgradeEvidence 'state-digests.json') -Encoding utf8
+        }
         $nestedLink = "$siteUrl/?page_id=$nestedPage"
         $savedNested = (& $Php @wpArgs post get $nestedPage --field=post_content) -join "`n"
         Assert-Exit 'Read saved nested content before deactivation'
@@ -409,40 +520,6 @@ function wp_test_path( $path ) {
             & $Node $runner test --grep 'classic theme editing' --output (Join-Path $runDirectory 'browser-classic') 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright-classic.log')
             Assert-Exit "WordPress $version classic theme editing"
         } finally { Pop-Location }
-        if ($baselinePackage) {
-            & $Php @wpArgs theme activate $activeTheme
-            Assert-Exit 'Restore disposable block theme before upgrade'
-            & $Php @wpArgs theme mod set blockova_fixture_release_layout preserved
-            Assert-Exit 'Set existing theme customization fixture'
-            $legacyUnmodified = & $Php @wpArgs post create (Join-Path $repo 'tests/fixtures/tabs-pre-release.html') --post_type=page --post_status=draft '--post_title=Untouched pre-release Tabs' --post_author=1 --porcelain
-            Assert-Exit 'Seed untouched historical Tabs before replacement'
-            $resourcePage = (ConvertFrom-Json $env:BLOCKOVA_E2E_RESOURCE).page
-            $upgradeCases = [ordered] @{
-                query = [int] $pageId
-                collection = [int] $editorialPage
-                nested = [int] $nestedPage
-                resource = [int] $resourcePage
-                legacy = [int] $legacyUnmodified
-            }
-            if (@($upgradeCases.Values | Where-Object { $_ -le 0 }).Count -gt 0) { throw 'Upgrade fixture IDs are invalid.' }
-            $snapshot = Get-ReleaseSiteState @($upgradeCases.Values)
-            & $Php @wpArgs plugin install $releasePackage.path --force
-            Assert-Exit 'WordPress replacement of the accepted G5 ZIP by the exact candidate ZIP'
-            Assert-InstalledPackage $releasePackage
-            if ($snapshot -cne (Get-ReleaseSiteState @($upgradeCases.Values))) {
-                throw 'Upgrade altered saved block content, theme customization or site settings.'
-            }
-            Write-Host 'Upgrade preserved five saved fixtures, the theme settings and site content inventory.'
-            $upgradeEvidence = Join-Path $runDirectory 'browser-upgrade'
-            [void] [IO.Directory]::CreateDirectory($upgradeEvidence)
-            $casesPath = Join-Path $upgradeEvidence 'pages.json'
-            $upgradeCases | ConvertTo-Json | Set-Content -LiteralPath $casesPath -Encoding utf8
-            & $Node (Join-Path $repo 'tests/release/reopen-upgrade.cjs') $casesPath 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright-upgrade.log')
-            Assert-Exit "WordPress $version upgrade editor and frontend persistence"
-            $postUpgrade = Get-ReleaseSiteState @($upgradeCases.Values)
-            [ordered] @{ before = (ConvertFrom-Json $snapshot); afterNativeResave = (ConvertFrom-Json $postUpgrade) } |
-                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $upgradeEvidence 'state-digests.json') -Encoding utf8
-        }
     } finally {
         if ($server -and !$server.HasExited) { $server.Kill(); $server.WaitForExit() }
         if ($mysql -and !$mysql.HasExited) {
