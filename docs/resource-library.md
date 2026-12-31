@@ -13,7 +13,7 @@ The preview uses published public content. Drafts, private items and password-pr
 
 ## Visitor interactions and fallback
 
-The initial page is rendered by PHP with real results, a labeled GET form and ordinary pagination links. WordPress’s native Interactivity API updates each visible library independently. Search is debounced, filters return to page one, and the latest request wins if responses arrive out of order. A request failure retains the last successful result and offers recovery. Keyboard pagination moves focus to the results heading. Filtering and live search keep control focus.
+The initial page is rendered by PHP with real results, a labeled GET form and ordinary pagination links. WordPress’s native Interactivity API updates each visible library independently. Search is debounced, filters return to page one, and the latest request wins if responses arrive out of order. A request failure offers recovery and labels any results retained from the last successful search. A successful search with no matches has its own empty message. Keyboard pagination moves focus to the results heading. Filtering and live search keep control focus.
 
 With JavaScript disabled, submit the form to apply filters. Pagination and reset remain ordinary same-page links. Each block gets its own URL fields derived from the canonical route, normalized configuration and occurrence in the rendered document. GET navigation carries bounded states for other instances and a small allowlist of safe route and campaign fields. An unchanged document keeps its keys across reloads. Moving or replacing identical occurrences can change which instance an older URL addresses. An RSS feed, editor preview, or other auxiliary rendering can show static cards.
 
@@ -21,6 +21,6 @@ With JavaScript disabled, submit the form to apply filters. Pagination and reset
 
 The read-only WordPress endpoint accepts a signed descriptor embedded by the server. It contains public configuration and constrains the source and allowable visitor parameters. It grants no access to private content. The frontend does not make requests to external services.
 
-After changing the site URL, signing configuration or relevant content-source settings, refresh cached page output. If an old page loses access to the endpoint, use **Load a fresh page**. The link carries the relevant GET state and asks WordPress to serve a fresh response. For an intermediary that caches all query variants, purge the stale page entry. Ordinary GET forms and links remain useful without the endpoint. Cache and CDN behavior varies by deployment.
+After changing the site URL, signing configuration or relevant content-source settings, refresh cached page output. If an old page loses access to the endpoint, use **Load a fresh page**. The link carries the relevant GET state and asks WordPress to serve a fresh response. Configure a page cache to vary on the Resource Library search, term and page query fields or bypass caching for those requests. Bypass caching for recovery URLs with a Resource Library refresh field. If an intermediary already served a stale entry, purge it after updating the cache policy. Ordinary GET forms and links remain useful without the endpoint.
 
 The [verification runner](testing.md) exercises the block on real WordPress pages with and without JavaScript.

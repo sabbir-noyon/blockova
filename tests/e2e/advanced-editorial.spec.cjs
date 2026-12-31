@@ -60,6 +60,49 @@ async function reopen( page, id ) {
 	}
 }
 
+test( 'classic theme editing keeps the native inspector and frontend rendering', async ( { page, browser }, testInfo ) => {
+	const fixture = JSON.parse( process.env.BLOCKOVA_E2E_EDITORIAL );
+	await page.request.get( '/wp-login.php' );
+	const login = await page.request.post( '/wp-login.php', {
+		form: { log: 'blockova_test', pwd: process.env.BLOCKOVA_E2E_ADMIN_PASSWORD, testcookie: '1' },
+		maxRedirects: 0,
+	} );
+	expect( login.status() ).toBe( 302 );
+	await reopen( page, fixture.page );
+	const gridBlock = page.frameLocator( 'iframe[name="editor-canvas"]' ).locator( '[data-type="blockova/query-grid"]' ).first();
+	const directGrid = page.locator( '[data-type="blockova/query-grid"]' ).first();
+	if ( await page.locator( 'iframe[name="editor-canvas"]' ).count() ) {
+		await gridBlock.click();
+	} else {
+		await directGrid.click();
+	}
+	const date = page.getByLabel( 'Show date', { exact: true } );
+	await selectSettings( page, date );
+	const initial = ( await blocks( page, grid ) )[ 0 ].showDate;
+	await date.click();
+	await page.getByRole( 'button', { name: /^(save|update)$/i } ).first().click();
+	await expect.poll( () => page.evaluate( () => {
+		const editor = window.wp.data.select( 'core/editor' );
+		return editor.isSavingPost() || editor.isEditedPostDirty();
+	} ) ).toBe( false );
+	await page.screenshot( { path: testInfo.outputPath( 'classic-query-grid-inspector.png' ) } );
+	await reopen( page, fixture.page );
+	await expect.poll( async () => ( await blocks( page, grid ) )[ 0 ]?.showDate ).toBe( ! initial );
+	const frontend = await browser.newPage();
+	try {
+		await frontend.goto( `/?page_id=${ fixture.page }` );
+		await expect( frontend.locator( gridTitles ).first() ).toBeVisible();
+		const dates = frontend.locator( '.wp-block-blockova-query-grid time' );
+		if ( initial ) {
+			await expect( dates ).toHaveCount( 0 );
+		} else {
+			await expect( dates.first() ).toBeVisible();
+		}
+	} finally {
+		await frontend.close();
+	}
+} );
+
 test( 'curates an ordered collection and renders a contextual Site Editor template', async ( { page, browser }, testInfo ) => {
 	const fixture = JSON.parse( process.env.BLOCKOVA_E2E_EDITORIAL );
 	const editorErrors = [];

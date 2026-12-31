@@ -20,7 +20,7 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-Copy `blockova.php`, `includes/`, `build/`, `vendor/`, `LICENSE` and `THIRD-PARTY-NOTICES.md` into `wp-content/plugins/blockova/`. For a runtime-only copy, generate `vendor/` with `composer install --no-dev --prefer-dist` first. Activate Blockova in WordPress, then choose a primary block from the **Blockova** inserter category.
+Copy `blockova.php`, `includes/`, `assets/`, `build/`, `vendor/`, `LICENSE` and `THIRD-PARTY-NOTICES.md` into `wp-content/plugins/blockova/`. For a runtime-only copy, generate `vendor/` with `composer install --no-dev --prefer-dist` first. Activate Blockova in WordPress, then choose a primary block from the **Blockova** inserter category. The **Blockova** admin page gives editors setup and publishing guidance.
 
 `build/blocks-manifest.php` is generated from `block.json`; its collection base is `build/blocks/`. Commit source and lockfiles. Rebuild assets for deployment. Keep development dependencies and test fixtures out of installed copies.
 
@@ -44,6 +44,8 @@ See [read-only REST contracts](docs/rest.md) for preview permissions and public 
 See [Accordion and Tabs](docs/nested-blocks.md) for editing, keyboard controls and saved-content behavior.
 
 See [Resource Library](docs/resource-library.md) for setup, search, GET navigation, and cache recovery.
+
+See [Styling Blockova](docs/styling.md) for theme integration, responsive defaults and editor overrides.
 
 ## License
 

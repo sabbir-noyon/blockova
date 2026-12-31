@@ -96,7 +96,7 @@ jobs:
           echo "::add-mask::$admin_password"
           wp core install --url=http://127.0.0.1:8079 --title='Blockova integration' --admin_user=blockova_test --admin_password="$admin_password" --admin_email=test@example.invalid --skip-email
           mkdir "$lab/site/wp-content/plugins/blockova"
-          cp -r blockova.php includes vendor build "$lab/site/wp-content/plugins/blockova/"
+          cp -r blockova.php includes assets vendor build "$lab/site/wp-content/plugins/blockova/"
           wp plugin activate blockova
           BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/integration.php"
           BLOCKOVA_TEST_ALLOW_FIXTURES=1 wp eval-file "$PWD/tests/php/g2-rest.php"

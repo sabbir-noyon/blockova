@@ -79,9 +79,10 @@ foreach ($version in $WordPressVersions) {
     $siteUrl = "http://127.0.0.1:$httpPort"
     $dbPassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
     $editorPassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+    $rolePassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
     $mysql = $null
     $server = $null
-    $environmentKeys = @('MYSQL_PWD', 'BLOCKOVA_TEST_ALLOW_FIXTURES', 'BLOCKOVA_E2E_DB_PASSWORD', 'BLOCKOVA_E2E_DB_PORT', 'BLOCKOVA_E2E_ADMIN_PASSWORD',
+    $environmentKeys = @('MYSQL_PWD', 'BLOCKOVA_TEST_ALLOW_FIXTURES', 'BLOCKOVA_E2E_DB_PASSWORD', 'BLOCKOVA_E2E_DB_PORT', 'BLOCKOVA_E2E_ADMIN_PASSWORD', 'BLOCKOVA_E2E_ROLE_PASSWORD',
         'BLOCKOVA_E2E_URL', 'BLOCKOVA_E2E_CHROME', 'BLOCKOVA_E2E_OUTPUT', 'BLOCKOVA_E2E_POST_ID', 'BLOCKOVA_E2E_EDITORIAL', 'BLOCKOVA_E2E_NESTED', 'BLOCKOVA_E2E_LEGACY', 'BLOCKOVA_E2E_RESOURCE')
     $previousEnvironment = @{}
     foreach ($key in $environmentKeys) { $previousEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
@@ -120,6 +121,7 @@ foreach ($version in $WordPressVersions) {
         $env:BLOCKOVA_E2E_CHROME = $Chrome
         $env:BLOCKOVA_E2E_OUTPUT = Join-Path $runDirectory 'browser'
         $env:BLOCKOVA_E2E_ADMIN_PASSWORD = $editorPassword
+        $env:BLOCKOVA_E2E_ROLE_PASSWORD = $rolePassword
         $config = @'
 <?php
 define( 'DB_NAME', 'blockova_test' );
@@ -138,6 +140,10 @@ require_once __DIR__ . '/wp-settings.php';
         $wpArgs = @($phpFlags) + @($wpCli, "--path=$core", "--url=$siteUrl")
         & $Php @wpArgs core install '--title=Blockova verification' '--admin_user=blockova_test' "--admin_password=$editorPassword" '--admin_email=blockova@example.invalid' --skip-email 2>$null
         Assert-Exit 'WordPress core install'
+        foreach ($role in @('contributor', 'subscriber')) {
+            & $Php @wpArgs user create "blockova_$role" "$role@example.invalid" "--role=$role" "--user_pass=$rolePassword" --porcelain
+            Assert-Exit "Create disposable $role"
+        }
         & $Php @wpArgs core version
         Assert-Exit 'Installed WordPress core version'
         $samplePosts = & $Php @wpArgs post list '--post_type=post' '--post_status=publish' '--field=ID'
@@ -154,7 +160,7 @@ require_once __DIR__ . '/wp-settings.php';
         Copy-Item -LiteralPath (Join-Path $repo 'tests/php/fixtures/editorial-types.php') -Destination $muPlugins
         $plugin = Join-Path $core 'wp-content/plugins/blockova'
         [void] [IO.Directory]::CreateDirectory($plugin)
-        foreach ($entry in @('blockova.php', 'includes', 'build', 'vendor')) {
+        foreach ($entry in @('blockova.php', 'includes', 'assets', 'build', 'vendor')) {
             $source = Join-Path $repo $entry
             if (Test-Path -LiteralPath $source -PathType Container) {
                 & robocopy.exe $source (Join-Path $plugin $entry) /E /MT:8 /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
@@ -236,7 +242,7 @@ function wp_test_path( $path ) {
         }
         Push-Location -LiteralPath $repo
         try {
-            & $Node $runner test --grep-invert 'reactivated nested content' 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright.log')
+            & $Node $runner test --grep-invert 'reactivated nested content|classic theme editing' 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright.log')
             Assert-Exit "WordPress $version Playwright"
         } finally { Pop-Location }
         $nestedPage = (ConvertFrom-Json $env:BLOCKOVA_E2E_NESTED).page
@@ -301,6 +307,11 @@ function wp_test_path( $path ) {
             throw 'Classic-theme resource content or scoped assets failed.'
         }
         Write-Host 'Classic-theme resource SSR and assets exit=0'
+        Push-Location -LiteralPath $repo
+        try {
+            & $Node $runner test --grep 'classic theme editing' --output (Join-Path $runDirectory 'browser-classic') 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright-classic.log')
+            Assert-Exit "WordPress $version classic theme editing"
+        } finally { Pop-Location }
     } finally {
         if ($server -and !$server.HasExited) { $server.Kill(); $server.WaitForExit() }
         if ($mysql -and !$mysql.HasExited) {
@@ -311,7 +322,7 @@ function wp_test_path( $path ) {
         foreach ($key in $environmentKeys) { [Environment]::SetEnvironmentVariable($key, $previousEnvironment[$key], 'Process') }
         foreach ($log in (Get-ChildItem -LiteralPath $runDirectory -Filter '*.log' -File)) {
             $logText = [IO.File]::ReadAllText($log.FullName)
-            $redacted = $logText.Replace($dbPassword, '[redacted]').Replace($editorPassword, '[redacted]')
+            $redacted = $logText.Replace($dbPassword, '[redacted]').Replace($editorPassword, '[redacted]').Replace($rolePassword, '[redacted]')
             if ($redacted -ne $logText) { [IO.File]::WriteAllText($log.FullName, $redacted) }
         }
         $resolvedRuntime = (Resolve-Path -LiteralPath $state).Path

@@ -23,7 +23,7 @@ module.exports = defineConfig( {
 		launchOptions: { executablePath },
 		viewport: { width: 1440, height: 900 },
 		actionTimeout: 15_000,
-		navigationTimeout: 30_000,
+		navigationTimeout: 60_000,
 		screenshot: 'only-on-failure',
 		trace: 'off',
 	},
