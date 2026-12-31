@@ -38,7 +38,9 @@ function Edit( { attributes, setAttributes }: BlockEditProps<Attributes> ) {
 						onChange={ ( title ) => setAttributes( { title } ) }
 					/>
 				</div>
-				<InnerBlocks allowedBlocks={ metadata.allowedBlocks } template={ template } templateLock={ false } />
+				<div className="blockova-accordion-item__editor-content">
+					<InnerBlocks allowedBlocks={ metadata.allowedBlocks } template={ template } templateLock={ false } />
+				</div>
 			</div>
 		</>
 	);

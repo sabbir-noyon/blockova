@@ -19,7 +19,6 @@ const countOptions = Array.from( { length: 12 }, ( _, index ) => {
 	return { value: count, label: count };
 } );
 const imageRatios = { auto: undefined, square: '1 / 1', landscape: '3 / 2', portrait: '2 / 3' };
-const gridTracks = ( columns: number ) => columns ? `repeat(${ columns }, minmax(0, 1fr))` : undefined;
 
 function labelInputValue( value: unknown ): string {
 	return typeof value === 'string' ? Array.from( value ).slice( 0, maxLabelLength ).join( '' ) : '';
@@ -41,9 +40,9 @@ export default function Edit( { attributes, setAttributes }: BlockEditProps<Reso
 	const initialVisible = initialOptions.some( ( term ) => Number( term.value ) === settings.initialTerm );
 	const canvasStyle = {
 		...blockProps.style,
-		'--blockova-columns-desktop': gridTracks( settings.columnsDesktop ),
-		'--blockova-columns-tablet': gridTracks( settings.columnsTablet ),
-		'--blockova-columns-mobile': gridTracks( settings.columnsMobile ),
+		'--blockova-preview-desktop': settings.columnsDesktop || undefined,
+		'--blockova-preview-tablet': settings.columnsTablet || undefined,
+		'--blockova-preview-mobile': settings.columnsMobile,
 		'--blockova-grid-gap': settings.gridGap ? `${ settings.gridGap }px` : undefined,
 		'--blockova-image-ratio': imageRatios[ settings.imageRatio ],
 	} as CSSProperties;
@@ -184,6 +183,7 @@ export default function Edit( { attributes, setAttributes }: BlockEditProps<Reso
 					) }
 				</PanelBody>
 				<PanelBody title={ __( 'Layout', 'blockova' ) } initialOpen={ false }>
+					<p>{ __( 'The editor may show fewer columns to keep cards readable. The published library uses the settings below.', 'blockova' ) }</p>
 					{ ( [
 						[ 'columnsDesktop', __( 'Desktop columns', 'blockova' ), 0, 6 ],
 						[ 'columnsTablet', __( 'Tablet columns', 'blockova' ), 0, 6 ],

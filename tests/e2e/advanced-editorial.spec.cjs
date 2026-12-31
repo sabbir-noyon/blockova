@@ -143,13 +143,13 @@ test( 'curates an ordered collection and renders a contextual Site Editor templa
 			await first.getByLabel( 'Search published content' ).fill( `Editorial ${ title }` );
 			await first.getByRole( 'button', { name: `Add Editorial ${ title }`, exact: true } ).click();
 		}
-		const move = first.getByRole( 'button', { name: 'Move Editorial Charlie up', exact: true } );
+		const move = first.getByRole( 'button', { name: 'Move up: Editorial Charlie', exact: true } );
 		await move.focus();
 		await move.press( 'Enter' );
 		const ordered = [ fixture.posts.Alpha, fixture.posts.Charlie, fixture.posts.Bravo ];
 		await expect.poll( () => blocks( page, collection ) ).toEqual( [ expect.objectContaining( { selectedIds: ordered } ) ] );
 		await first.getByLabel( 'Search published content' ).fill( 'Editorial Alpha' );
-		await expect( first.getByRole( 'button', { name: 'Add Editorial Alpha', exact: true } ) ).toBeDisabled();
+		await expect( first.getByRole( 'button', { name: 'Added: Editorial Alpha', exact: true } ) ).toBeDisabled();
 		await insert( page, 'Content Collection', collection, 2 );
 		const second = collectionWrappers.nth( 1 );
 		const layout = page.getByLabel( 'Collection layout', { exact: true } );

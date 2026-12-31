@@ -1,5 +1,6 @@
 @use "../../shared/editor-preview";
 
 .editor-styles-wrapper .wp-block-blockova-query-grid {
+	@include editor-preview.readable-card-grid("blockova-query-grid", 3, 2);
 	@include editor-preview.card-preview-states("blockova-query-grid");
 }

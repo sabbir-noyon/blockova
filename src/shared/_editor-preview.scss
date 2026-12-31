@@ -1,3 +1,24 @@
+@mixin readable-card-grid($block, $desktop-default, $tablet-default) {
+
+	> .#{$block}__items {
+		--blockova-preview-columns: var(--blockova-preview-desktop, #{$desktop-default});
+		--blockova-preview-gap: var(--blockova-grid-gap, var(--wp--style--block-gap, 1.25rem));
+		--blockova-preview-track: calc((100% - (var(--blockova-preview-columns) - 1) * var(--blockova-preview-gap)) / var(--blockova-preview-columns));
+
+		// Count actual grid tracks inside the block. This also works in nested Columns or beside the inspector.
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, max(14rem, var(--blockova-preview-track))), 1fr));
+		gap: var(--blockova-preview-gap);
+
+		@media (max-width: 900px) {
+			--blockova-preview-columns: var(--blockova-preview-tablet, #{$tablet-default});
+		}
+
+		@media (max-width: 600px) {
+			--blockova-preview-columns: var(--blockova-preview-mobile, 1);
+		}
+	}
+}
+
 @mixin card-preview-states($block) {
 
 	.#{$block}__status {

@@ -1,5 +1,6 @@
 @use "../../shared/editor-preview";
 
 .editor-styles-wrapper .wp-block-blockova-resource-library {
+	@include editor-preview.readable-card-grid("blockova-resource-library", 6, 6);
 	@include editor-preview.card-preview-states("blockova-resource-library");
 }

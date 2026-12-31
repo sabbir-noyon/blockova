@@ -2,6 +2,7 @@
 	display: block;
 
 	.wp-block-blockova-accordion-item {
+		min-inline-size: 0;
 		padding: 0.75em;
 		border: 1px solid color-mix(in srgb, currentcolor 28%, transparent);
 		border-inline-start-width: 3px;
@@ -14,6 +15,12 @@
 	}
 
 	.blockova-accordion-item__editor-title {
-		margin-block-end: 0.75em;
+		margin-block-end: 0.5em;
+	}
+
+	.blockova-accordion-item__editor-content {
+		min-inline-size: 0;
+		padding-block-start: 0.5em;
+		border-block-start: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
 	}
 }

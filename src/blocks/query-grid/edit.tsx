@@ -37,12 +37,11 @@ export default function Edit( { attributes, context, setAttributes }: BlockEditP
 	const taxonomies = options?.taxonomies ?? [];
 	const terms = options?.terms ?? [];
 	const ratios = { auto: undefined, square: '1 / 1', landscape: '3 / 2', portrait: '2 / 3' };
-	const tracks = ( columns: number ) => columns ? `repeat(${ columns }, minmax(0, 1fr))` : undefined;
 	const style = {
 		...blockProps.style,
-		'--blockova-columns-desktop': tracks( settings.columnsDesktop ),
-		'--blockova-columns-tablet': tracks( settings.columnsTablet ),
-		'--blockova-columns-mobile': tracks( settings.columnsMobile ),
+		'--blockova-preview-desktop': settings.columnsDesktop || undefined,
+		'--blockova-preview-tablet': settings.columnsTablet || undefined,
+		'--blockova-preview-mobile': settings.columnsMobile,
 		'--blockova-grid-gap': settings.gridGap ? `${ settings.gridGap }px` : undefined,
 		'--blockova-image-ratio': ratios[ settings.imageRatio ],
 	} as CSSProperties;
@@ -148,6 +147,7 @@ export default function Edit( { attributes, context, setAttributes }: BlockEditP
 					) }
 				</PanelBody>
 				<PanelBody title={ __( 'Layout', 'blockova' ) } initialOpen={ false }>
+					<p>{ __( 'The editor may show fewer columns to keep cards readable. The published grid uses the settings below.', 'blockova' ) }</p>
 					{ ( [
 						[ 'columnsDesktop', __( 'Desktop columns', 'blockova' ), 0, 6 ],
 						[ 'columnsTablet', __( 'Tablet columns', 'blockova' ), 0, 6 ],

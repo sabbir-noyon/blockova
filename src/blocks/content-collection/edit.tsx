@@ -11,6 +11,7 @@ import { moveSelection, normalizeCollection } from './contracts';
 import type { CollectionAttributes } from './contracts';
 
 const prefix = 'blockova-content-collection';
+const selectionLimit = 12;
 type SearchResponse = CardResponse & { page: number; total: number; totalPages: number; accessibleTotal: number };
 
 export default function Edit( { attributes, setAttributes }: BlockEditProps<CollectionAttributes> ) {
@@ -47,15 +48,17 @@ export default function Edit( { attributes, setAttributes }: BlockEditProps<Coll
 		: ''
 	);
 	const results = useEditorRequest<SearchResponse>(
-		editorPath( 'content-search', { postType, search: search.trim(), page } ), 300
+		editorPath( 'content-search', { postType, search: search.trim(), page } ), 300, `${ postType }:${ search.trim() }`
 	);
 	const cards = new Map( selected.result.status === 'ready' ? selected.result.data.items.map( ( item ) => [ item.id, item ] ) : [] );
 	const orderedCards = selectedIds.flatMap( ( id ) => {
 		const card = cards.get( id );
 		return card ? [ card ] : [];
 	} );
-	const full = selectedIds.length >= 12;
-	const resultPage = results.result.status === 'ready' ? results.result.data.page : page;
+	const full = selectedIds.length >= selectionLimit;
+	const pagination = results.result.status === 'ready' ? results.result.data : results.retained;
+	const canGoBack = results.result.status === 'ready' && results.result.data.page > 1;
+	const canGoForward = results.result.status === 'ready' && results.result.data.page < results.result.data.totalPages;
 
 	return (
 		<>
@@ -87,10 +90,17 @@ export default function Edit( { attributes, setAttributes }: BlockEditProps<Coll
 				{ orderedCards.length > 0 && <EditorCards items={ orderedCards } settings={ display } prefix={ prefix } /> }
 
 				<div className="blockova-content-collection__editor">
-					<h3>{ __( 'Selected content', 'blockova' ) }</h3>
-					<p role="status">{ announcement || ( full ? __( 'Collection limit reached.', 'blockova' ) : '' ) }</p>
-					{ selectedIds.length === 0 && <p>{ __( 'Choose up to 12 published items.', 'blockova' ) }</p> }
-					<ol className="blockova-content-collection__selection">
+					<div className="blockova-content-collection__editor-heading">
+						<h3>{ __( 'Selected content', 'blockova' ) }</h3>
+						<span>
+							{ /* translators: 1: Selected item count. 2: Maximum item count. */ }
+							{ sprintf( __( '%1$d of %2$d selected', 'blockova' ), selectedIds.length, selectionLimit ) }
+						</span>
+					</div>
+					<p className="screen-reader-text" role="status">{ announcement }</p>
+					{ full && <p className={ `${ prefix }__status` }>{ __( 'Collection limit reached. Remove an item to add another.', 'blockova' ) }</p> }
+					{ selectedIds.length === 0 && <p className={ `${ prefix }__status` }>{ __( 'Choose up to 12 published items.', 'blockova' ) }</p> }
+					{ selectedIds.length > 0 && <ol className="blockova-content-collection__selection">
 						{ selectedIds.map( ( id, index ) => {
 							const card = cards.get( id );
 							const title = card?.title ?? ( selected.result.status === 'ready' ? __( 'Unavailable item', 'blockova' ) : __( 'Selected item', 'blockova' ) );
@@ -98,61 +108,65 @@ export default function Edit( { attributes, setAttributes }: BlockEditProps<Coll
 							const name = card ? title : sprintf( __( '%1$s (position %2$d)', 'blockova' ), title, index + 1 );
 							return (
 								<li key={ id }>
-									<span>{ title }</span>
-									<span className="blockova-content-collection__actions">
-										{ ( [ -1, 1 ] as const ).map( ( offset ) => {
-											const ids = moveSelection( selectedIds, index, offset );
-											return (
-												<Button key={ offset } variant="secondary" size="compact" aria-disabled={ ids === selectedIds }
-													ref={ ( button ) => actionRef( `${ id }:${ offset }`, button ) }
-													label={ offset === -1
-														/* translators: %s: Selected post title or availability label. */
-														? sprintf( __( 'Move %s up', 'blockova' ), name )
-														/* translators: %s: Selected post title or availability label. */
-														: sprintf( __( 'Move %s down', 'blockova' ), name )
-													}
-													onClick={ () => {
-														if ( ids !== selectedIds ) {
-															pendingFocus.current = `${ id }:${ offset }`;
-															setAttributes( { selectedIds: ids } );
-															/* translators: 1: Item title. 2: New position in the collection. */
-															setAnnouncement( sprintf( __( 'Moved %1$s to position %2$d.', 'blockova' ), title, index + offset + 1 ) );
+									<div className="blockova-content-collection__editor-row">
+										<span className="blockova-content-collection__editor-title">{ title }</span>
+										<span className="blockova-content-collection__actions">
+											{ ( [ -1, 1 ] as const ).map( ( offset ) => {
+												const ids = moveSelection( selectedIds, index, offset );
+												return (
+													<Button key={ offset } variant="secondary" size="compact" aria-disabled={ ids === selectedIds }
+														ref={ ( button ) => actionRef( `${ id }:${ offset }`, button ) }
+														label={ offset === -1
+															/* translators: %s: Selected post title or availability label. */
+															? sprintf( __( 'Move up: %s', 'blockova' ), name )
+															/* translators: %s: Selected post title or availability label. */
+															: sprintf( __( 'Move down: %s', 'blockova' ), name )
 														}
-													} }
-												>{ offset === -1 ? __( 'Move up', 'blockova' ) : __( 'Move down', 'blockova' ) }</Button>
-											);
-										} ) }
-										<Button variant="secondary" size="compact"
-											ref={ ( button ) => actionRef( `${ id }:remove`, button ) }
-											/* translators: %s: Selected post title or availability label. */
-											label={ sprintf( __( 'Remove %s', 'blockova' ), name ) }
-											onClick={ () => {
-												const neighbor = selectedIds[ index + 1 ] ?? selectedIds[ index - 1 ];
-												pendingFocus.current = neighbor ? `${ neighbor }:remove` : 'search';
-												setAttributes( { selectedIds: selectedIds.filter( ( selectedId ) => selectedId !== id ) } );
-												/* translators: %s: Removed post title or availability label. */
-												setAnnouncement( sprintf( __( 'Removed %s.', 'blockova' ), title ) );
-											} }
-										>{ __( 'Remove', 'blockova' ) }</Button>
-									</span>
+														onClick={ () => {
+															if ( ids !== selectedIds ) {
+																pendingFocus.current = `${ id }:${ offset }`;
+																setAttributes( { selectedIds: ids } );
+																/* translators: 1: Item title. 2: New position in the collection. */
+																setAnnouncement( sprintf( __( 'Moved %1$s to position %2$d.', 'blockova' ), title, index + offset + 1 ) );
+															}
+														} }
+													>{ offset === -1 ? __( 'Move up', 'blockova' ) : __( 'Move down', 'blockova' ) }</Button>
+												);
+											} ) }
+											<Button variant="secondary" size="compact"
+												ref={ ( button ) => actionRef( `${ id }:remove`, button ) }
+												/* translators: %s: Selected post title or availability label. */
+												label={ sprintf( __( 'Remove %s', 'blockova' ), name ) }
+												onClick={ () => {
+													const neighbor = selectedIds[ index + 1 ] ?? selectedIds[ index - 1 ];
+													pendingFocus.current = neighbor ? `${ neighbor }:remove` : 'search';
+													setAttributes( { selectedIds: selectedIds.filter( ( selectedId ) => selectedId !== id ) } );
+													/* translators: %s: Removed post title or availability label. */
+													setAnnouncement( sprintf( __( 'Removed %s.', 'blockova' ), title ) );
+												} }
+											>{ __( 'Remove', 'blockova' ) }</Button>
+										</span>
+									</div>
 								</li>
 							);
 						} ) }
-					</ol>
+					</ol> }
 
 					<h3>{ __( 'Add published content', 'blockova' ) }</h3>
-					<TextControl __next40pxDefaultSize __nextHasNoMarginBottom
-						label={ __( 'Search published content', 'blockova' ) } value={ search } maxLength={ 100 }
-						ref={ searchRef }
-						onChange={ ( value ) => { setSearch( value ); setPage( 1 ); } }
-					/>
-					<PostTypeControl value={ postType }
-						options={ [
-							{ value: '', label: __( 'All post types', 'blockova' ) },
-							...( options.result.status === 'ready' ? options.result.data.postTypes : [] ),
-						] }
-						onChange={ ( value ) => { setPostType( value ); setPage( 1 ); } }
-					/>
+					<div className="blockova-content-collection__editor-fields">
+						<TextControl __next40pxDefaultSize __nextHasNoMarginBottom
+							label={ __( 'Search published content', 'blockova' ) } value={ search } maxLength={ 100 }
+							ref={ searchRef }
+							onChange={ ( value ) => { setSearch( value ); setPage( 1 ); } }
+						/>
+						<PostTypeControl value={ postType }
+							options={ [
+								{ value: '', label: __( 'All post types', 'blockova' ) },
+								...( options.result.status === 'ready' ? options.result.data.postTypes : [] ),
+							] }
+							onChange={ ( value ) => { setPostType( value ); setPage( 1 ); } }
+						/>
+					</div>
 					{ options.result.status === 'error' && <Button variant="secondary" onClick={ options.retry }>{ __( 'Retry post types', 'blockova' ) }</Button> }
 					{ results.result.status === 'loading' && <LoadingCards prefix={ prefix } label={ __( 'Searching published content…', 'blockova' ) } /> }
 					{ results.result.status === 'error' && (
@@ -164,32 +178,47 @@ export default function Edit( { attributes, setAttributes }: BlockEditProps<Coll
 					{ results.result.status === 'ready' && (
 						<>
 							{ results.result.data.items.length === 0 && <p className={ `${ prefix }__status` } role="status">{ __( 'No published content matched your search.', 'blockova' ) }</p> }
-							<ul className="blockova-content-collection__selection">
-								{ results.result.data.items.map( ( item ) => (
-									<li key={ item.id }>
-										<span>{ item.title }</span>
-										<Button variant="secondary" size="compact" aria-disabled={ full || selectedIds.includes( item.id ) }
-											/* translators: %s: Post title to add. */
-											label={ sprintf( __( 'Add %s', 'blockova' ), item.title ) }
-											onClick={ () => {
-												if ( full || selectedIds.includes( item.id ) ) {
-													return;
-												}
-												setAttributes( { selectedIds: [ ...selectedIds, item.id ] } );
-												/* translators: %s: Added post title. */
-												setAnnouncement( sprintf( __( 'Added %s.', 'blockova' ), item.title ) );
-											} }
-										>{ selectedIds.includes( item.id ) ? __( 'Added', 'blockova' ) : __( 'Add', 'blockova' ) }</Button>
-									</li>
-								) ) }
-							</ul>
-							{ results.result.data.totalPages > 1 && (
-								<div className="blockova-content-collection__actions">
-									<Button variant="secondary" disabled={ resultPage <= 1 } onClick={ () => setPage( resultPage - 1 ) }>{ __( 'Previous search results', 'blockova' ) }</Button>
-									<Button variant="secondary" disabled={ resultPage >= results.result.data.totalPages } onClick={ () => setPage( resultPage + 1 ) }>{ __( 'Next search results', 'blockova' ) }</Button>
-								</div>
-							) }
+							{ results.result.data.items.length > 0 && <ul className="blockova-content-collection__editor-results" role="list">
+								{ results.result.data.items.map( ( item ) => {
+									const added = selectedIds.includes( item.id );
+									const addLabel = added
+										/* translators: %s: Post title selected for this collection. */
+										? sprintf( __( 'Added: %s', 'blockova' ), item.title )
+										/* translators: %s: Post title to add. */
+										: sprintf( __( 'Add %s', 'blockova' ), item.title );
+									return (
+										<li key={ item.id } className="blockova-content-collection__editor-row">
+											<span className="blockova-content-collection__editor-title">{ item.title }</span>
+											<Button variant={ added ? 'tertiary' : 'secondary' } size="compact" aria-disabled={ full || added }
+												label={ addLabel }
+												onClick={ () => {
+													if ( full || added ) {
+														return;
+													}
+													setAttributes( { selectedIds: [ ...selectedIds, item.id ] } );
+													/* translators: %s: Added post title. */
+													setAnnouncement( sprintf( __( 'Added %s.', 'blockova' ), item.title ) );
+												} }
+											>{ added ? __( 'Added', 'blockova' ) : __( 'Add', 'blockova' ) }</Button>
+										</li>
+									);
+								} ) }
+							</ul> }
 						</>
+					) }
+					{ pagination && pagination.totalPages > 1 && (
+						<div className="blockova-content-collection__actions" role="group" aria-label={ __( 'Search result pages', 'blockova' ) }>
+							<Button variant="secondary" aria-disabled={ ! canGoBack } onClick={ () => {
+								if ( canGoBack ) setPage( pagination.page - 1 );
+							} }>{ __( 'Previous search results', 'blockova' ) }</Button>
+							<span>
+								{ /* translators: 1: Current search page. 2: Total search pages. */ }
+								{ sprintf( __( 'Page %1$d of %2$d', 'blockova' ), pagination.page, pagination.totalPages ) }
+							</span>
+							<Button variant="secondary" aria-disabled={ ! canGoForward } onClick={ () => {
+								if ( canGoForward ) setPage( pagination.page + 1 );
+							} }>{ __( 'Next search results', 'blockova' ) }</Button>
+						</div>
 					) }
 				</div>
 			</div>
