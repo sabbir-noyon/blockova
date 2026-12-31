@@ -6,7 +6,9 @@ param(
     [Parameter(Mandatory)] [string] $MySqlBin,
     [Parameter(Mandatory)] [string] $Node,
     [Parameter(Mandatory)] [string] $Chrome,
-    [ValidateSet('6.8.13', '7.2')] [string[]] $WordPressVersions = @('6.8.13', '7.2')
+    [ValidateSet('6.8.13', '7.2')] [string[]] $WordPressVersions = @('6.8.13', '7.2'),
+    [string] $ReleaseArchive,
+    [string] $UpgradeFromArchive
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,11 +43,89 @@ function Assert-Exit([string] $Label) {
     if ($code -ne 0) { throw "$Label failed with exit $code" }
 }
 
+function Read-ReleasePackage([string] $Path, [bool] $Baseline) {
+    $file = Get-Item -LiteralPath (Resolve-Path -LiteralPath $Path).Path
+    if ($file.PSIsContainer -or $file.Name -cne 'blockova.zip') { throw 'Select an exact blockova.zip package.' }
+    $manifest = Get-Content -LiteralPath (Join-Path $file.Directory.FullName 'blockova-manifest.json') -Raw | ConvertFrom-Json -AsHashtable
+    if ($manifest.version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:[-+].+)?$' -or
+        $manifest.archive -cne $file.Name -or $manifest.bytes -ne $file.Length -or $manifest.upgradeBaseline -ne $Baseline -or
+        $manifest.sha256 -cne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) {
+        throw 'The release package does not match the accompanying manifest.'
+    }
+    if ($Baseline -and $manifest.sourceCommit -cne 'de4c9713b9d3716697ed69e8a8cf2807c85b07d6') {
+        throw 'The upgrade package is not from the accepted G5 source commit.'
+    }
+    $zip = [IO.Compression.ZipFile]::OpenRead($file.FullName)
+    try {
+        if ($manifest.fileCount -ne $zip.Entries.Count -or $manifest.files.Count -ne $zip.Entries.Count) {
+            throw 'Package file count does not match its manifest.'
+        }
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($entry in $zip.Entries) {
+            if ($entry.FullName -cnotmatch '^blockova/(?<path>[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*)$') {
+                throw "Unexpected archive path: $($entry.FullName)"
+            }
+            $entryPath = $Matches.path
+            if ($entryPath -match '(?:^|/)\.{1,2}(?:/|$)' -or !$seen.Add($entryPath) -or !$manifest.files.Contains($entryPath)) {
+                throw "Unsafe, duplicated or unexpected archive path: $($entry.FullName)"
+            }
+            $stream = $entry.Open()
+            try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
+            finally { $stream.Dispose() }
+            if ($hash -cne $manifest.files[$entryPath]) { throw "Archive entry digest mismatch: $entryPath" }
+        }
+    } finally { $zip.Dispose() }
+    Write-Host "Verified ZIP: $($file.FullName), source=$($manifest.sourceCommit), SHA-256=$($manifest.sha256)"
+    return @{ path = $file.FullName; manifest = $manifest }
+}
+
+function Assert-InstalledPackage([hashtable] $Package) {
+    $files = @(Get-ChildItem -LiteralPath $plugin -Recurse -File -Force)
+    if ($files.Count -ne $Package.manifest.fileCount) { throw 'Installed package file count mismatch.' }
+    foreach ($file in $files) {
+        $path = [IO.Path]::GetRelativePath($plugin, $file.FullName).Replace('\', '/')
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        if ($Package.manifest.files[$path] -cne $hash) { throw "Installed package file digest mismatch: $path" }
+    }
+    $details = & $Php @wpArgs plugin get blockova --format=json
+    Assert-Exit 'Read WordPress plugin metadata'
+    $details = ($details -join "`n") | ConvertFrom-Json
+    if ($details.title -cne 'Blockova' -or $details.version -cne $Package.manifest.version -or $details.status -cne 'active') {
+        throw 'WordPress plugin name, version or activation does not match the package.'
+    }
+    Write-Host "Installed $($files.Count) files and WordPress metadata match the manifest. Version $($details.version)."
+}
+
+function Get-ReleaseSiteState([int[]] $PostIds = @()) {
+    $state = [ordered] @{}
+    foreach ($key in @('show_on_front', 'page_on_front', 'page_for_posts', 'stylesheet', 'template', 'permalink_structure', 'blogname', 'blogdescription')) {
+        $state[$key] = (& $Php @wpArgs option get $key) -join "`n"
+        Assert-Exit "Read site option $key"
+    }
+    $state.themeMods = (& $Php @wpArgs eval 'echo wp_json_encode( get_theme_mods() );') -join "`n"
+    Assert-Exit 'Read active theme settings'
+    $state.postIds = (& $Php @wpArgs post list --post_type=any --post_status=any --orderby=ID --order=ASC --format=ids) -join "`n"
+    Assert-Exit 'Read normal site post inventory'
+    foreach ($postId in $PostIds) {
+        $post = (& $Php @wpArgs post get $postId '--fields=ID,post_status,post_type,post_title,post_content' --format=json) -join "`n"
+        Assert-Exit "Read release fixture $postId"
+        $state["post-$postId"] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($post)))
+    }
+    return ($state | ConvertTo-Json -Compress)
+}
+
 function Start-LoggedProcess([string] $Executable, [string[]] $Arguments, [string] $Name) {
     $quotedArguments = $Arguments | ForEach-Object { '"{0}"' -f $_ }
     Start-Process -FilePath $Executable -ArgumentList $quotedArguments -WorkingDirectory $runDirectory -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $runDirectory "$Name.stdout.log") `
         -RedirectStandardError (Join-Path $runDirectory "$Name.stderr.log")
+}
+
+if ($UpgradeFromArchive -and !$ReleaseArchive) { throw 'Specify -ReleaseArchive when qualifying an upgrade.' }
+$releasePackage = if ($ReleaseArchive) { Read-ReleasePackage $ReleaseArchive $false }
+$baselinePackage = if ($UpgradeFromArchive) { Read-ReleasePackage $UpgradeFromArchive $true }
+if ($baselinePackage -and $baselinePackage.manifest.sha256 -ceq $releasePackage.manifest.sha256) {
+    throw 'The baseline and candidate packages must be distinct.'
 }
 
 $hashes = @{
@@ -162,23 +242,37 @@ require_once __DIR__ . '/wp-settings.php';
         [void] [IO.Directory]::CreateDirectory($muPlugins)
         Copy-Item -LiteralPath (Join-Path $repo 'tests/php/fixtures/editorial-types.php') -Destination $muPlugins
         $plugin = Join-Path $core 'wp-content/plugins/blockova'
-        [void] [IO.Directory]::CreateDirectory($plugin)
-        foreach ($entry in @('blockova.php', 'includes', 'assets', 'build', 'vendor')) {
-            $source = Join-Path $repo $entry
-            if (Test-Path -LiteralPath $source -PathType Container) {
-                & robocopy.exe $source (Join-Path $plugin $entry) /E /MT:8 /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
-                if ($LASTEXITCODE -ge 8) { throw "Could not copy the $entry runtime files." }
-            } elseif (Test-Path -LiteralPath $source -PathType Leaf) {
-                Copy-Item -LiteralPath $source -Destination $plugin
+        if ($releasePackage) {
+            if (Test-Path -LiteralPath $plugin) { throw 'Blockova directory exists before clean installation.' }
+            & $Php @wpArgs plugin is-installed blockova
+            if ($LASTEXITCODE -ne 1) { throw 'Expected Blockova to be absent before installation.' }
+            $initialState = Get-ReleaseSiteState
+            $initialPackage = if ($baselinePackage) { $baselinePackage } else { $releasePackage }
+            & $Php @wpArgs plugin install $initialPackage.path --activate
+            Assert-Exit 'WordPress clean installation and activation of the exact ZIP'
+            Assert-InstalledPackage $initialPackage
+            if ($initialState -cne (Get-ReleaseSiteState)) { throw 'Plugin installation altered existing site content or settings.' }
+            Write-Host 'Activation preserved existing site content, theme and front-page configuration.'
+        } else {
+            [void] [IO.Directory]::CreateDirectory($plugin)
+            foreach ($entry in @('blockova.php', 'includes', 'assets', 'build', 'vendor')) {
+                $source = Join-Path $repo $entry
+                if (Test-Path -LiteralPath $source -PathType Container) {
+                    & robocopy.exe $source (Join-Path $plugin $entry) /E /MT:8 /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
+                    if ($LASTEXITCODE -ge 8) { throw "Could not copy the $entry runtime files." }
+                } elseif (Test-Path -LiteralPath $source -PathType Leaf) {
+                    Copy-Item -LiteralPath $source -Destination $plugin
+                }
             }
+            & $Php @wpArgs plugin activate blockova
+            Assert-Exit 'Blockova activation'
         }
-        & $Php @wpArgs plugin activate blockova
-        Assert-Exit 'Blockova activation'
         $active = & $Php @wpArgs plugin list --status=active --field=name
         Assert-Exit 'Core-only plugin inventory'
         if (($active -join '') -ne 'blockova') { throw 'Unexpected active plugins in disposable site.' }
-        & $Php @wpArgs theme list --status=active --field=name
+        $activeTheme = & $Php @wpArgs theme list --status=active --field=name
         Assert-Exit 'Active theme inventory'
+        Write-Host "Active theme: $activeTheme"
         $env:BLOCKOVA_TEST_ALLOW_FIXTURES = '1'
         try {
             & $Php @wpArgs eval-file (Join-Path $repo 'tests/php/integration.php')
@@ -315,6 +409,40 @@ function wp_test_path( $path ) {
             & $Node $runner test --grep 'classic theme editing' --output (Join-Path $runDirectory 'browser-classic') 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright-classic.log')
             Assert-Exit "WordPress $version classic theme editing"
         } finally { Pop-Location }
+        if ($baselinePackage) {
+            & $Php @wpArgs theme activate $activeTheme
+            Assert-Exit 'Restore disposable block theme before upgrade'
+            & $Php @wpArgs theme mod set blockova_fixture_release_layout preserved
+            Assert-Exit 'Set existing theme customization fixture'
+            $legacyUnmodified = & $Php @wpArgs post create (Join-Path $repo 'tests/fixtures/tabs-pre-release.html') --post_type=page --post_status=draft '--post_title=Untouched pre-release Tabs' --post_author=1 --porcelain
+            Assert-Exit 'Seed untouched historical Tabs before replacement'
+            $resourcePage = (ConvertFrom-Json $env:BLOCKOVA_E2E_RESOURCE).page
+            $upgradeCases = [ordered] @{
+                query = [int] $pageId
+                collection = [int] $editorialPage
+                nested = [int] $nestedPage
+                resource = [int] $resourcePage
+                legacy = [int] $legacyUnmodified
+            }
+            if (@($upgradeCases.Values | Where-Object { $_ -le 0 }).Count -gt 0) { throw 'Upgrade fixture IDs are invalid.' }
+            $snapshot = Get-ReleaseSiteState @($upgradeCases.Values)
+            & $Php @wpArgs plugin install $releasePackage.path --force
+            Assert-Exit 'WordPress replacement of the accepted G5 ZIP by the exact candidate ZIP'
+            Assert-InstalledPackage $releasePackage
+            if ($snapshot -cne (Get-ReleaseSiteState @($upgradeCases.Values))) {
+                throw 'Upgrade altered saved block content, theme customization or site settings.'
+            }
+            Write-Host 'Upgrade preserved five saved fixtures, the theme settings and site content inventory.'
+            $upgradeEvidence = Join-Path $runDirectory 'browser-upgrade'
+            [void] [IO.Directory]::CreateDirectory($upgradeEvidence)
+            $casesPath = Join-Path $upgradeEvidence 'pages.json'
+            $upgradeCases | ConvertTo-Json | Set-Content -LiteralPath $casesPath -Encoding utf8
+            & $Node (Join-Path $repo 'tests/release/reopen-upgrade.cjs') $casesPath 2>&1 | Tee-Object -FilePath (Join-Path $runDirectory 'playwright-upgrade.log')
+            Assert-Exit "WordPress $version upgrade editor and frontend persistence"
+            $postUpgrade = Get-ReleaseSiteState @($upgradeCases.Values)
+            [ordered] @{ before = (ConvertFrom-Json $snapshot); afterNativeResave = (ConvertFrom-Json $postUpgrade) } |
+                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $upgradeEvidence 'state-digests.json') -Encoding utf8
+        }
     } finally {
         if ($server -and !$server.HasExited) { $server.Kill(); $server.WaitForExit() }
         if ($mysql -and !$mysql.HasExited) {
