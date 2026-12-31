@@ -28,6 +28,7 @@
 	}
 
 	> .wp-block-blockova-accordion-item > .blockova-accordion-item__title:hover {
+		border-inline-start-color: var(--blockova-rule);
 		background-color: var(--blockova-tint);
 	}
 

@@ -73,22 +73,43 @@
 	.wp-block-blockova-content-collection.is-layout-list {
 
 		.blockova-content-collection__item:has(> img) {
-			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-			grid-template-rows: repeat(3, min-content) 1fr;
+			grid-template-columns: minmax(0, min(36%, 20rem)) minmax(0, 1fr);
+			grid-template-rows: 1fr repeat(4, min-content) 1fr;
 			gap: 0 var(--blockova-inset);
 			align-items: start;
+
+			> :not(img) {
+				grid-column: 2;
+			}
+
+			.blockova-content-collection__title {
+				grid-row: 2;
+			}
+
+			.blockova-content-collection__title,
+			.blockova-content-collection__date {
+				margin-block-end: 0.55em;
+			}
+
+			.blockova-content-collection__date {
+				grid-row: 3;
+			}
+
+			.blockova-content-collection__excerpt {
+				grid-row: 4;
+			}
+
+			.blockova-content-collection__link {
+				grid-row: 5;
+			}
 		}
 
 		.blockova-content-collection__image {
 			grid-column: 1;
-			grid-row: 1 / span 4;
+			grid-row: 1 / span 6;
+			align-self: center;
 			inline-size: 100%;
 			margin: 0;
-		}
-
-		.blockova-content-collection__item:has(> img) > :not(img) {
-			grid-column: 2;
-			margin-block-end: 0.55em;
 		}
 	}
 }

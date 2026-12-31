@@ -35,6 +35,7 @@
 	}
 
 	> .blockova-tabs__list > .blockova-tabs__tab:hover {
+		border-block-end-color: var(--blockova-rule);
 		background-color: var(--blockova-tint);
 	}
 

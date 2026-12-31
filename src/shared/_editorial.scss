@@ -18,6 +18,7 @@
 }
 
 @mixin text-card {
+	align-self: start;
 	padding-block-start: calc(var(--blockova-inset) * 1.4);
 	border-block-start: 0.2em solid currentcolor;
 	background-color: var(--blockova-tint);
