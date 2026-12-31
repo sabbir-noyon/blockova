@@ -7,6 +7,7 @@
 
 namespace Blockova;
 
+use Blockova\Admin\Welcome;
 use Blockova\Content\ResourceRequest;
 use Blockova\Http\Preview;
 
@@ -20,6 +21,7 @@ final class Plugin {
 	 * @param string $directory Absolute plugin directory.
 	 */
 	public static function boot( string $directory ): void {
+		Welcome::boot( $directory );
 		add_action(
 			'init',
 			static function () use ( $directory ): void {

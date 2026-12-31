@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 197 36" width="197" height="36" role="img" aria-label="Blockova">
+  <path d="M3 3h22v8H11v14h14v-4h8v12H3z" fill="#F0F3E9"/><path d="M15 13h8v8h-8z" fill="#F0F3E9"/><path d="M17 15h4v4h-4z" fill="#D4ED80"/>
+  <g fill="none" stroke="#F0F3E9" stroke-width="2.3" stroke-linecap="square" stroke-linejoin="bevel">
+    <path transform="translate(50.00 7)" d="M1 20V2H9L13 6V9L10 11H1M10 11L14 14V17L11 20H1"/>
+    <path transform="translate(68.00 7)" d="M1 2V20H13"/>
+    <path transform="translate(84.00 7)" d="M5 2H11L15 6V16L11 20H5L1 16V6Z"/>
+    <path transform="translate(103.00 7)" d="M14 2H5L1 6V16L5 20H14"/>
+    <path transform="translate(121.00 7)" d="M1 2V20M14 2L4 12M6 10L14 20"/>
+    <path transform="translate(139.00 7)" d="M5 2H11L15 6V16L11 20H5L1 16V6Z"/>
+    <path transform="translate(158.00 7)" d="M1 2L7 20H9L15 2"/>
+    <path transform="translate(177.00 7)" d="M1 20L7 2H9L15 20M4 13H12"/>
+  </g>
+</svg>
