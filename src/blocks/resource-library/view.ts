@@ -197,6 +197,18 @@ store( namespace, {
 		get ariaBusy() {
 			return getContext<LibraryContext>().loading ? 'true' : 'false';
 		},
+		get showSummary() {
+			const { loading, error } = getContext<LibraryContext>();
+			return ! loading && ! error;
+		},
+		get showEmpty() {
+			const { empty, loading, error } = getContext<LibraryContext>();
+			return empty && ! loading && ! error;
+		},
+		get showPreviousResults() {
+			const { error, items } = getContext<LibraryContext>();
+			return error && items.length > 0;
+		},
 	},
 	callbacks: {
 		initialize() {

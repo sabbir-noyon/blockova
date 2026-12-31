@@ -127,8 +127,16 @@ test( 'keeps reactive searches local and recovers from request failure and a rot
 	await input( first ).fill( 'Cedar' );
 	await expect( first.getByRole( 'button', { name: 'Retry' } ) ).toBeVisible();
 	await expect( first.locator( visibleTitle ) ).toHaveText( [ 'Zebra Atlas' ] );
+	const previousResults = first.getByText( 'The results below are from the last successful search.' );
+	const summary = first.locator( '[data-wp-bind--hidden="!state.showSummary"]' );
+	const empty = first.locator( '.blockova-resource-library__empty' );
+	await expect( previousResults ).toBeVisible();
+	await expect( summary ).toBeHidden();
+	await expect( empty ).toBeHidden();
 	await first.getByRole( 'button', { name: 'Retry' } ).click();
 	await expect( first.locator( visibleTitle ) ).toHaveText( [ 'Cedar Field Guide' ] );
+	await expect( previousResults ).toBeHidden();
+	await expect( summary ).toBeVisible();
 	forceHttpError = true;
 	await input( first ).fill( 'Elm' );
 	await expect( first.getByRole( 'button', { name: 'Retry' } ) ).toBeVisible();
@@ -138,7 +146,14 @@ test( 'keeps reactive searches local and recovers from request failure and a rot
 
 	await input( first ).fill( 'no such synthetic resource' );
 	await expect( first.locator( visibleTitle ) ).toHaveCount( 0 );
-	await expect( first.locator( '.blockova-resource-library__empty' ) ).toBeVisible();
+	await expect( empty ).toBeVisible();
+	forceHttpError = true;
+	await input( first ).fill( 'Elm' );
+	await expect( first.getByRole( 'button', { name: 'Retry' } ) ).toBeVisible();
+	await expect( empty ).toBeHidden();
+	await expect( summary ).toBeHidden();
+	await expect( previousResults ).toBeHidden();
+	await expect( first.locator( visibleTitle ) ).toHaveCount( 0 );
 	await first.getByRole( 'link', { name: 'Reset filters' } ).click();
 	await expect( first.locator( visibleTitle ) ).toHaveText( [ 'Alder Handbook', 'Beech Case Study' ] );
 	await page.setExtraHTTPHeaders( { 'X-Blockova-Fixture-Salt': 'rotated' } );

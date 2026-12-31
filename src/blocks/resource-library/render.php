@@ -57,11 +57,14 @@ $blockova_options            = $blockova_display['showFilters'] ? ResourceLibrar
 wp_interactivity_state(
 	ResourceLibrary::STORE,
 	array(
-		'isSelectedTerm' => static function (): bool {
+		'isSelectedTerm'      => static function (): bool {
 			$context = wp_interactivity_get_context();
 			return ( $context['term'] ?? null ) === ( $context['optionTerm'] ?? null );
 		},
-		'ariaBusy'       => static fn(): string => 'false',
+		'ariaBusy'            => static fn(): string => 'false',
+		'showSummary'         => static fn(): bool => true,
+		'showEmpty'           => static fn(): bool => (bool) ( wp_interactivity_get_context()['empty'] ?? false ),
+		'showPreviousResults' => static fn(): bool => false,
 	)
 );
 ?>
@@ -115,18 +118,21 @@ wp_interactivity_state(
 
 	<h2 class="blockova-resource-library__heading" data-blockova-results-heading tabindex="-1"><?php esc_html_e( 'Resource results', 'blockova' ); ?></h2>
 	<div class="blockova-resource-library__status" aria-live="polite" aria-atomic="true">
-		<p class="blockova-resource-library__count" data-wp-text="context.countText"></p>
-		<p class="blockova-resource-library__capped" data-wp-bind--hidden="!context.cappedText" data-wp-text="context.cappedText"></p>
+		<div data-wp-bind--hidden="!state.showSummary">
+			<p class="blockova-resource-library__count" data-wp-text="context.countText"></p>
+			<p class="blockova-resource-library__capped" data-wp-bind--hidden="!context.cappedText" data-wp-text="context.cappedText"></p>
+		</div>
 		<p class="blockova-resource-library__loading" data-wp-bind--hidden="!context.loading"><?php esc_html_e( 'Loading resources…', 'blockova' ); ?></p>
 	</div>
 	<div class="blockova-resource-library__error" data-wp-bind--hidden="!context.error" aria-live="polite">
 		<p data-wp-bind--hidden="context.stale"><?php esc_html_e( 'Resources could not be updated. Try again or load a fresh page.', 'blockova' ); ?></p>
 		<p data-wp-bind--hidden="!context.stale"><?php esc_html_e( 'This page has an older resource configuration. Load a fresh page to continue.', 'blockova' ); ?></p>
+		<p data-wp-bind--hidden="!state.showPreviousResults"><?php esc_html_e( 'The results below are from the last successful search.', 'blockova' ); ?></p>
 		<button type="button" data-wp-bind--hidden="!context.canRetry" data-wp-on--click="actions.retry"><?php esc_html_e( 'Retry', 'blockova' ); ?></button>
 		<a data-wp-bind--href="context.recoveryUrl"><?php esc_html_e( 'Load a fresh page', 'blockova' ); ?></a>
 	</div>
 	<div class="blockova-resource-library__results" data-wp-bind--aria-busy="state.ariaBusy">
-		<p class="blockova-resource-library__empty" data-wp-bind--hidden="!context.empty"><?php esc_html_e( 'No matching resources found.', 'blockova' ); ?></p>
+		<p class="blockova-resource-library__empty" data-wp-bind--hidden="!state.showEmpty"><?php esc_html_e( 'No matching resources found.', 'blockova' ); ?></p>
 		<ul class="blockova-resource-library__items" role="list" data-wp-bind--hidden="context.empty">
 			<template data-wp-each--card="context.items" data-wp-each-key="context.card.id">
 				<li class="blockova-resource-library__item">
