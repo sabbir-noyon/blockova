@@ -55,23 +55,23 @@ defined( 'ABSPATH' ) || exit;
 			<h2 id="blockova-library-title"><?php esc_html_e( 'Three editorial jobs', 'blockova' ); ?></h2>
 		</header>
 		<div class="groups">
-			<?php foreach ( $groups as $group ) : ?>
+			<?php foreach ( $groups as $blockova_group ) : ?>
 				<section class="group">
 					<div class="group-heading">
-						<h3><?php echo esc_html( $group['title'] ); ?></h3>
-						<p><?php echo esc_html( $group['description'] ); ?></p>
+						<h3><?php echo esc_html( $blockova_group['title'] ); ?></h3>
+						<p><?php echo esc_html( $blockova_group['description'] ); ?></p>
 					</div>
 					<div class="group-entries">
-						<?php foreach ( $group['blocks'] as $block ) : ?>
-							<article class="entry" id="<?php echo esc_attr( $block['id'] ); ?>">
+						<?php foreach ( $blockova_group['blocks'] as $blockova_entry ) : ?>
+							<article class="entry" id="<?php echo esc_attr( $blockova_entry['id'] ); ?>">
 								<span class="symbol" aria-hidden="true">
-									<svg viewBox="0 0 24 24" focusable="false"><path d="<?php echo esc_attr( $block['icon'] ); ?>"/></svg>
+									<svg viewBox="0 0 24 24" focusable="false"><path d="<?php echo esc_attr( $blockova_entry['icon'] ); ?>"/></svg>
 								</span>
 								<div class="entry-copy">
-									<h4><?php echo esc_html( $block['title'] ); ?></h4>
-									<p><?php echo esc_html( $block['description'] ); ?></p>
+									<h4><?php echo esc_html( $blockova_entry['title'] ); ?></h4>
+									<p><?php echo esc_html( $blockova_entry['description'] ); ?></p>
 								</div>
-								<p class="use-case"><?php echo esc_html( $block['example'] ); ?></p>
+								<p class="use-case"><?php echo esc_html( $blockova_entry['example'] ); ?></p>
 							</article>
 						<?php endforeach; ?>
 					</div>

@@ -109,7 +109,8 @@ test( 'a subscriber has no Blockova menu and cannot open the direct URL', async 
 	await page.goto( '/wp-admin/' );
 	await expect( page.locator( '#adminmenu' ).getByRole( 'link', { name: 'Blockova', exact: true } ) ).toHaveCount( 0 );
 	const response = await page.goto( welcomeUrl );
-	expect( response.status() ).toBe( 403 );
+	// Core may withhold an unregistered screen with either a denial or a not-found response.
+	expect( [ 403, 404 ] ).toContain( response.status() );
 	await expect( page.locator( welcomeRoot ) ).toHaveCount( 0 );
 	await expect( page.locator( welcomeStylesheet ) ).toHaveCount( 0 );
 } );
