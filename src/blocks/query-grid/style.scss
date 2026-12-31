@@ -19,7 +19,8 @@
 	.blockova-query-grid__image {
 		@include editorial.card-image;
 
-		aspect-ratio: var(--blockova-image-ratio, auto);
+		// Original uses the image dimensions supplied by WordPress, including for lazy images.
+		aspect-ratio: var(--blockova-image-ratio, revert-layer);
 	}
 
 	.blockova-query-grid__title,

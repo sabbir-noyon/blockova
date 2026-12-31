@@ -31,7 +31,11 @@ test( 'navigates the native Welcome page and keeps its assets scoped', async ( {
 	const wordmark = screen.getByRole( 'img', { name: 'Blockova' } );
 	await expect.poll( () => wordmark.evaluate( ( image ) => image.naturalWidth ) ).toBeGreaterThan( 0 );
 	await expect( menu.locator( '.wp-menu-image' ) ).toHaveAttribute( 'style', /url\(.+svg\+xml;base64/ );
-	await page.screenshot( { path: testInfo.outputPath( 'welcome-desktop.png' ), fullPage: true } );
+	// Core can animate admin navigation. Resizing the capture mid-transition clips the snapshot.
+	await page.waitForFunction( () => ! CSS.supports( 'selector(:active-view-transition)' ) ||
+		! document.documentElement.matches( ':active-view-transition' ) );
+	await page.screenshot( { path: testInfo.outputPath( 'welcome-desktop-viewport.png' ), animations: 'disabled' } );
+	await page.screenshot( { path: testInfo.outputPath( 'welcome-desktop.png' ), fullPage: true, animations: 'disabled' } );
 	await page.emulateMedia( { colorScheme: 'dark' } );
 	await page.screenshot( { path: testInfo.outputPath( 'welcome-dark.png' ), fullPage: true } );
 	await page.emulateMedia( { colorScheme: 'light' } );
