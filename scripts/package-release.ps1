@@ -184,9 +184,14 @@ try {
         foreach ($path in $paths) {
             $file = Join-Path $stage $path
             $sha[$path] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
-            $entry = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file, "blockova/$path", [IO.Compression.CompressionLevel]::Optimal)
+            $entry = $zip.CreateEntry("blockova/$path", [IO.Compression.CompressionLevel]::Optimal)
             $entry.LastWriteTime = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
             $entry.ExternalAttributes = 0
+            $targetStream = $entry.Open()
+            try {
+                $sourceStream = [IO.File]::OpenRead($file)
+                try { $sourceStream.CopyTo($targetStream) } finally { $sourceStream.Dispose() }
+            } finally { $targetStream.Dispose() }
         }
     } finally { $zip.Dispose() }
 
