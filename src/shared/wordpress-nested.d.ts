@@ -21,6 +21,8 @@ declare module '@wordpress/block-editor' {
 	export const store: StoreDescriptor< ReduxStoreConfig< unknown, {
 		selectBlock: ( clientId: string, initialPosition?: number | null ) => void;
 	}, {
+		getSelectedBlockClientId: ( state: unknown ) => string | null;
+		getBlockParents: ( state: unknown, clientId: string ) => string[];
 		getBlocks: ( state: unknown, clientId: string ) => Array< {
 			clientId: string;
 			name: string;
@@ -30,7 +32,7 @@ declare module '@wordpress/block-editor' {
 }
 
 declare module '@wordpress/blocks' {
-	import type { ComponentType, ReactNode } from 'react';
+	import type { ComponentType, ReactElement, ReactNode } from 'react';
 
 	export interface BlockEditProps< Attributes > {
 		attributes: Attributes;
@@ -52,6 +54,7 @@ declare module '@wordpress/blocks' {
 	export function registerBlockType< Attributes, PreviousAttributes = Attributes >(
 		name: string,
 		settings: {
+			icon?: ReactElement;
 			edit: ComponentType< BlockEditProps< Attributes > >;
 			save: ( props: BlockSaveProps< Attributes > ) => ReactNode;
 			deprecated?: BlockDeprecation< PreviousAttributes, Attributes >[];

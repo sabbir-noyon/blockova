@@ -1,4 +1,7 @@
+@use "../../shared/editorial";
+
 .wp-block-blockova-resource-library {
+	@include editorial.tokens;
 
 	.blockova-resource-library__form,
 	.blockova-resource-library__pages > ul,
@@ -7,52 +10,139 @@
 		flex-wrap: wrap;
 		gap: 0.75em;
 		align-items: end;
+	}
+
+	.blockova-resource-library__form {
 		margin-block: 1em;
+		padding: var(--blockova-inset);
+		border-block-start: 0.2em solid currentcolor;
+		background-color: var(--blockova-tint);
+	}
+
+	.blockova-resource-library__actions {
+		min-inline-size: 0;
+		align-items: center;
 	}
 
 	.blockova-resource-library__pages > ul {
+		margin-block: 1em 0;
 		list-style: none;
 		padding-inline-start: 0;
 	}
 
 	.blockova-resource-library__field {
 		display: grid;
-		gap: 0.25em;
+		flex: 1 1 12em;
+		gap: 0.35em;
 		min-inline-size: 0;
 		max-inline-size: 100%;
 	}
 
-	label,
-	button,
-	select,
-	input,
-	a {
+	:where(label, button, select, input, a) {
 		overflow-wrap: anywhere;
 	}
 
-	button,
-	select,
-	input {
+	label {
+		font-weight: 600;
+	}
+
+	:where(button, select, input[type="search"]) {
+		box-sizing: border-box;
+		min-block-size: var(--blockova-target);
+		min-inline-size: 0;
 		font: inherit;
+		color: inherit;
 		max-inline-size: 100%;
+	}
+
+	:where(input[type="search"], select, button) {
+		padding-block: 0.5em;
+		padding-inline: 0.65em;
+		border: 1px solid currentcolor;
+		border-radius: 0;
+		background: transparent;
+	}
+
+	button {
+		font-weight: 600;
+		background-color: var(--blockova-tint);
+		cursor: pointer;
+	}
+
+	button:hover {
+		@include editorial.link;
+	}
+
+	select:has(option:checked:not([value="0"])) {
+		font-weight: 600;
+		border-block-end-width: 0.15em;
+	}
+
+	:where(a) {
+		@include editorial.link;
 	}
 
 	:where(a, button, select, input):focus-visible,
 	[data-blockova-results-heading]:focus-visible {
-		outline: 2px solid currentcolor;
-		outline-offset: 3px;
+		@include editorial.focus;
 	}
 
-	[aria-current="page"] {
-		font-weight: 700;
-		text-decoration-thickness: 0.16em;
-	}
-
+	.blockova-resource-library__actions a,
 	.blockova-resource-library__page {
 		display: inline-grid;
 		place-items: center;
-		min-inline-size: 2.5rem;
-		min-block-size: 2.5rem;
+		min-inline-size: var(--blockova-target);
+		min-block-size: var(--blockova-target);
+		box-sizing: border-box;
+	}
+
+	.blockova-resource-library__page {
+		padding-inline: 0.5em;
+		border: 1px solid currentcolor;
+		border-color: var(--blockova-rule);
+		border-block-end: 0.15em solid transparent;
+	}
+
+	.blockova-resource-library__page[aria-current="page"] {
+		font-weight: 700;
+		border-block-end-color: currentcolor;
+		background-color: var(--blockova-tint);
+	}
+
+	.blockova-resource-library__heading {
+		margin-block: 0 0.4em;
+		overflow-wrap: anywhere;
+	}
+
+	.blockova-resource-library__status {
+		font-variant-numeric: tabular-nums;
+		overflow-wrap: anywhere;
+	}
+
+	.blockova-resource-library__status p {
+		margin-block: 0 0.75em;
+	}
+
+	.blockova-resource-library__loading,
+	.blockova-resource-library__empty,
+	.blockova-resource-library__error {
+		@include editorial.message;
+	}
+
+	.blockova-resource-library__error {
+		margin-block-end: var(--blockova-inset);
+		border-inline-start-style: double;
+		border-inline-start-width: 0.35em;
+	}
+
+	.blockova-resource-library__error p {
+		margin-block: 0 0.75em;
+	}
+
+	.blockova-resource-library__error > a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--blockova-target);
 	}
 
 	.blockova-resource-library__items {
@@ -65,28 +155,25 @@
 	}
 
 	.blockova-resource-library__item {
-		display: grid;
-		align-content: start;
-		gap: 0.5em;
-		min-inline-size: 0;
-		overflow-wrap: anywhere;
+		@include editorial.card;
 	}
 
 	.blockova-resource-library__image {
-		display: block;
-		inline-size: 100%;
-		block-size: auto;
+		@include editorial.card-image;
+
 		aspect-ratio: var(--blockova-image-ratio, auto);
-		object-fit: cover;
 	}
 
-	.blockova-resource-library__title,
+	.blockova-resource-library__title {
+		@include editorial.card-title;
+	}
+
 	.blockova-resource-library__excerpt {
 		margin-block: 0;
 	}
 
 	.blockova-resource-library__date {
-		font-size: 0.875em;
+		@include editorial.card-date;
 	}
 
 	[hidden] {

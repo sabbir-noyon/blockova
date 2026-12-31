@@ -8,9 +8,18 @@
 	}
 
 	.blockova-tabs__editor-navigation > button {
+		max-inline-size: 100%;
+		min-block-size: 44px;
 		height: auto;
+		padding-block: 0.5em;
 		white-space: normal;
 		overflow-wrap: anywhere;
 		text-align: start;
+
+		&[aria-current="true"] {
+			font-weight: 600;
+			text-decoration: underline;
+			text-underline-offset: 0.2em;
+		}
 	}
 }

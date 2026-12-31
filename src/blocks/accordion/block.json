@@ -2,11 +2,11 @@
 	"$schema": "https://schemas.wp.org/trunk/block.json",
 	"apiVersion": 3,
 	"name": "blockova/accordion",
-	"title": "Accordion",
+	"title": "Blockova Accordion",
 	"category": "blockova",
 	"icon": "list-view",
 	"description": "Organize rich content into expandable sections.",
-	"keywords": [ "disclosure", "expand", "sections" ],
+	"keywords": [ "accordion", "disclosure", "sections" ],
 	"textdomain": "blockova",
 	"allowedBlocks": [ "blockova/accordion-item" ],
 	"attributes": {

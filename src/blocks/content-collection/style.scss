@@ -1,7 +1,11 @@
+@use "../../shared/editorial";
+
 .wp-block-blockova-content-collection {
+	@include editorial.tokens;
 
 	> .blockova-content-collection__items {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--wp--style--block-gap, 1.25rem);
 		padding-inline-start: 0;
 		margin-block: 0;
@@ -13,25 +17,43 @@
 	}
 
 	.blockova-content-collection__item {
-		display: grid;
-		align-content: start;
-		gap: 0.5em;
-		overflow-wrap: anywhere;
-		min-inline-size: 0;
+		@include editorial.card;
 	}
 
 	.blockova-content-collection__image {
-		display: block;
-		inline-size: 100%;
-		block-size: auto;
+		@include editorial.card-image;
+
+		aspect-ratio: 8 / 5;
 	}
 
-	&.is-layout-list .blockova-content-collection__image {
-		max-inline-size: min(100%, 22rem);
+	.blockova-content-collection__title {
+		@include editorial.card-title;
 	}
 
-	.blockova-content-collection__title,
 	.blockova-content-collection__excerpt {
 		margin-block: 0;
+	}
+
+	.blockova-content-collection__heading {
+		margin-block: 0 var(--blockova-inset);
+		overflow-wrap: anywhere;
+	}
+
+	.blockova-content-collection__date {
+		@include editorial.card-date;
+	}
+
+	.blockova-content-collection__empty {
+		@include editorial.message;
+
+		margin-block: 0;
+	}
+
+	:where(a) {
+		@include editorial.link;
+	}
+
+	:where(a:focus-visible) {
+		@include editorial.focus;
 	}
 }

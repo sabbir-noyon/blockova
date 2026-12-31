@@ -3,7 +3,14 @@
 
 	.wp-block-blockova-accordion-item {
 		padding: 0.75em;
-		border: 1px solid currentcolor;
+		border: 1px solid color-mix(in srgb, currentcolor 28%, transparent);
+		border-inline-start-width: 3px;
+		overflow-wrap: anywhere;
+
+		&.is-selected,
+		&.has-child-selected {
+			border-inline-start-color: var(--wp-admin-theme-color, currentcolor);
+		}
 	}
 
 	.blockova-accordion-item__editor-title {

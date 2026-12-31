@@ -105,7 +105,7 @@ export function LoadingCards( { prefix, label }: { prefix: string; label: string
 
 export function PreviewError( { retry }: { retry: () => void } ) {
 	return (
-		<Notice status="error" isDismissible={ false }>
+		<Notice status="error" isDismissible={ false } className="blockova-editor-preview-error">
 			<p>{ __( 'The preview could not be loaded.', 'blockova' ) }</p>
 			<Button variant="secondary" onClick={ retry }>{ __( 'Retry preview', 'blockova' ) }</Button>
 		</Notice>

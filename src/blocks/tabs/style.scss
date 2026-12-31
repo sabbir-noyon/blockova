@@ -1,18 +1,24 @@
+@use "../../shared/editorial";
+
 .wp-block-blockova-tabs > .wp-block-blockova-tab-item {
 	overflow-wrap: anywhere;
 }
 
 .wp-block-blockova-tabs[data-blockova-enhanced="true"] {
+	@include editorial.tokens;
 
 	> .blockova-tabs__list {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--wp--preset--spacing--20, 0.5rem);
 		border-block-end: 1px solid currentcolor;
+		border-block-end-color: var(--blockova-rule);
 	}
 
 	> .blockova-tabs__list > .blockova-tabs__tab {
+		box-sizing: border-box;
 		max-inline-size: 100%;
+		min-block-size: var(--blockova-target);
 		padding: 0.5em 0.75em;
 		border: 0;
 		border-block-end: 0.2em solid transparent;
@@ -21,19 +27,27 @@
 		color: inherit;
 		font: inherit;
 		overflow-wrap: anywhere;
+		white-space: normal;
 		text-align: start;
 		cursor: pointer;
 	}
 
 	> .blockova-tabs__list > .blockova-tabs__tab[aria-selected="true"] {
 		border-block-end-color: currentcolor;
+		background-color: var(--blockova-tint);
 		font-weight: 600;
 	}
 
 	> .blockova-tabs__list > .blockova-tabs__tab:focus-visible,
 	> .wp-block-blockova-tab-item:focus-visible {
-		outline: 2px solid currentcolor;
-		outline-offset: 2px;
+		@include editorial.focus;
+	}
+
+	> .wp-block-blockova-tab-item:not([hidden]) {
+		padding: var(--blockova-inset);
+		border: 1px solid currentcolor;
+		border-color: var(--blockova-rule);
+		border-block-start: 0;
 	}
 
 	> .wp-block-blockova-tab-item[hidden] {

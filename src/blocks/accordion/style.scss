@@ -1,28 +1,38 @@
+@use "../../shared/editorial";
+
 .wp-block-blockova-accordion {
+	@include editorial.tokens;
+
 	display: grid;
 	gap: var(--wp--style--block-gap, 1rem);
 
 	> .wp-block-blockova-accordion-item {
 		min-inline-size: 0;
 		border: 1px solid currentcolor;
+		border-color: var(--blockova-rule);
 	}
 
 	> .wp-block-blockova-accordion-item > .blockova-accordion-item__title {
+		box-sizing: border-box;
+		min-block-size: var(--blockova-target);
 		padding-block: 0.75em;
-		padding-inline: 1em;
+		padding-inline: var(--blockova-inset);
 		font-weight: 600;
 		cursor: pointer;
 		overflow-wrap: anywhere;
 	}
 
+	> .wp-block-blockova-accordion-item[open] > .blockova-accordion-item__title {
+		border-block-end: 0.15em solid currentcolor;
+		background-color: var(--blockova-tint);
+	}
+
 	> .wp-block-blockova-accordion-item > .blockova-accordion-item__title:focus-visible {
-		outline: 2px solid currentcolor;
-		outline-offset: 2px;
+		@include editorial.focus;
 	}
 
 	> .wp-block-blockova-accordion-item > .blockova-accordion-item__content {
-		padding-inline: 1em;
-		padding-block-end: 1em;
+		padding: var(--blockova-inset);
 		overflow-wrap: anywhere;
 	}
 }

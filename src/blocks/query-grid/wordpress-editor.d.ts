@@ -8,7 +8,7 @@ declare module '@wordpress/block-editor' {
 }
 
 declare module '@wordpress/blocks' {
-	import type { ComponentType } from 'react';
+	import type { ComponentType, ReactElement } from 'react';
 
 	export interface BlockEditProps< Attributes > {
 		attributes: Attributes;
@@ -19,6 +19,7 @@ declare module '@wordpress/blocks' {
 	export function registerBlockType< Attributes >(
 		name: string,
 		settings: {
+			icon?: ReactElement;
 			edit: ComponentType< BlockEditProps< Attributes > >;
 			save: () => null;
 		}

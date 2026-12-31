@@ -5,7 +5,7 @@
 	"title": "Content Collection",
 	"category": "blockova",
 	"icon": "index-card",
-	"description": "Select and order a collection of public content.",
+	"description": "Choose and order published content to display as cards or a list.",
 	"keywords": [ "curated", "content", "collection" ],
 	"textdomain": "blockova",
 	"attributes": {

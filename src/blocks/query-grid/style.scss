@@ -1,8 +1,11 @@
+@use "../../shared/editorial";
+
 .wp-block-blockova-query-grid {
+	@include editorial.tokens;
 
 	> .blockova-query-grid__items {
 		display: grid;
-		grid-template-columns: var(--blockova-columns-desktop, repeat(auto-fit, minmax(min(100%, 14rem), 1fr)));
+		grid-template-columns: var(--blockova-columns-desktop, minmax(0, 1.55fr) repeat(2, minmax(0, 1fr)));
 		gap: var(--blockova-grid-gap, var(--wp--style--block-gap, 1.25rem));
 		padding-inline-start: 0;
 		margin-block: 0;
@@ -10,35 +13,46 @@
 	}
 
 	.blockova-query-grid__item {
-		display: grid;
-		align-content: start;
-		gap: 0.5em;
-		min-inline-size: 0;
-		overflow-wrap: anywhere;
+		@include editorial.card;
 	}
 
 	.blockova-query-grid__image {
-		display: block;
-		inline-size: 100%;
-		block-size: auto;
+		@include editorial.card-image;
+
 		aspect-ratio: var(--blockova-image-ratio, auto);
-		object-fit: cover;
 	}
 
-	.blockova-query-grid__title,
+	.blockova-query-grid__title {
+		@include editorial.card-title;
+	}
+
 	.blockova-query-grid__excerpt {
 		margin-block: 0;
 	}
 
 	.blockova-query-grid__date {
-		font-size: 0.875em;
+		@include editorial.card-date;
+	}
+
+	.blockova-query-grid__empty {
+		@include editorial.message;
+
+		margin-block: 0;
+	}
+
+	:where(a) {
+		@include editorial.link;
+	}
+
+	:where(a:focus-visible) {
+		@include editorial.focus;
 	}
 }
 
 @media (max-width: 900px) {
 
 	.wp-block-blockova-query-grid > .blockova-query-grid__items {
-		grid-template-columns: var(--blockova-columns-tablet, repeat(auto-fit, minmax(min(100%, 14rem), 1fr)));
+		grid-template-columns: var(--blockova-columns-tablet, repeat(2, minmax(0, 1fr)));
 	}
 }
 

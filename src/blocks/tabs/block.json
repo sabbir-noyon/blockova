@@ -6,6 +6,7 @@
 	"category": "blockova",
 	"icon": "index-card",
 	"description": "Organize editable content into labeled panels.",
+	"keywords": [ "tabs", "panels", "sections" ],
 	"textdomain": "blockova",
 	"allowedBlocks": [ "blockova/tab-item" ],
 	"attributes": {

@@ -12,7 +12,16 @@ const allowedBlocks = [ TAB_ITEM_NAME ];
 
 export default function Edit( { attributes, clientId, setAttributes }: BlockEditProps< TabsAttributes > ) {
 	const blockProps = useBlockProps();
-	const blocks = useSelect( ( select ) => select( blockEditorStore ).getBlocks( clientId ), [ clientId ] );
+	const { blocks, editingItem } = useSelect( ( select ) => {
+		const editor = select( blockEditorStore );
+		const selected = editor.getSelectedBlockClientId();
+		const selectionPath = selected ? [ ...editor.getBlockParents( selected ), selected ] : [];
+		const parentIndex = selectionPath.indexOf( clientId );
+		return {
+			blocks: editor.getBlocks( clientId ),
+			editingItem: parentIndex === -1 ? undefined : selectionPath[ parentIndex + 1 ],
+		};
+	}, [ clientId ] );
 	const items = blocks.filter( ( item ) => item.name === TAB_ITEM_NAME );
 	const signature = items.map( ( item ) => item.clientId ).join( '\n' );
 	const previous = useRef< { signature: string; index: number } >();
@@ -47,6 +56,7 @@ export default function Edit( { attributes, clientId, setAttributes }: BlockEdit
 					/>
 					<SelectControl __next40pxDefaultSize __nextHasNoMarginBottom
 						label={ __( 'Default active tab', 'blockova' ) }
+						help={ __( 'The tab visitors see first. The panel you edit can be different.', 'blockova' ) }
 						value={ String( activeIndex ) } disabled={ items.length === 0 }
 						options={ labels.slice( 0, MAX_DEFAULT_INDEX + 1 ).map( ( label, index ) => ( { label, value: String( index ) } ) ) }
 						onChange={ ( value ) => setAttributes( { defaultIndex: normalizeDefaultIndex( Number( value ), items.length ) } ) }
@@ -66,7 +76,9 @@ export default function Edit( { attributes, clientId, setAttributes }: BlockEdit
 				{ items.length > 0 && (
 					<div className="blockova-tabs__editor-navigation" role="group" aria-label={ __( 'Edit tab panels', 'blockova' ) }>
 						{ items.map( ( item, index ) => (
-							<Button key={ item.clientId } variant="secondary" size="compact" onClick={ () => selectItem( item.clientId ) }>
+							<Button key={ item.clientId } variant="secondary"
+								aria-current={ item.clientId === editingItem ? 'true' : undefined }
+								onClick={ () => selectItem( item.clientId ) }>
 								{ labels[ index ] }
 							</Button>
 						) ) }

@@ -1,12 +1,5 @@
+@use "../../shared/editor-preview";
+
 .editor-styles-wrapper .wp-block-blockova-resource-library {
-
-	.blockova-resource-library__status {
-		display: flex;
-		align-items: center;
-		gap: 0.5em;
-	}
-
-	.blockova-resource-library__status .components-spinner {
-		margin: 0;
-	}
+	@include editor-preview.card-preview-states("blockova-resource-library");
 }

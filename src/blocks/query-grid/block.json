@@ -5,7 +5,7 @@
 	"title": "Query Grid",
 	"category": "blockova",
 	"icon": "grid-view",
-	"description": "Display a responsive grid of published posts.",
+	"description": "Show the latest or related published posts in a responsive grid.",
 	"keywords": [ "posts", "query", "grid" ],
 	"textdomain": "blockova",
 	"usesContext": [ "postId", "postType" ],

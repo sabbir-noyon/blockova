@@ -1,7 +1,12 @@
+@use "../../shared/editor-preview";
+
 .editor-styles-wrapper .wp-block-blockova-content-collection {
+	@include editor-preview.card-preview-states("blockova-content-collection");
 
 	.blockova-content-collection__editor {
 		margin-block-start: 1em;
+		padding-block-start: 0.75em;
+		border-block-start: 1px solid color-mix(in srgb, currentcolor 28%, transparent);
 	}
 
 	.blockova-content-collection__selection {
@@ -10,21 +15,19 @@
 
 	.blockova-content-collection__selection > li {
 		margin-block: 0.5em;
+		overflow-wrap: anywhere;
 	}
 
-	.blockova-content-collection__actions,
-	.blockova-content-collection__status {
+	.blockova-content-collection__actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5em;
+		margin-block: 0.25em;
 	}
 
 	.blockova-content-collection__selection > li > button {
 		margin-inline-start: 0.5em;
 	}
 
-	.blockova-content-collection__status .components-spinner {
-		margin: 0;
-	}
 }

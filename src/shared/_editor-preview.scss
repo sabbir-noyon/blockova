@@ -1,0 +1,29 @@
+@mixin card-preview-states($block) {
+
+	.#{$block}__status {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5em;
+		margin-block: 0.75em;
+		padding: 0.75em;
+		border: 1px dashed color-mix(in srgb, currentcolor 36%, transparent);
+		overflow-wrap: anywhere;
+	}
+
+	.#{$block}__status .components-spinner {
+		flex: none;
+		margin: 0;
+	}
+
+	.blockova-editor-preview-error {
+		margin: 0.75em 0;
+		overflow-wrap: anywhere;
+
+		.components-button {
+			height: auto;
+			min-block-size: 40px;
+			white-space: normal;
+		}
+	}
+}

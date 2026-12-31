@@ -4,6 +4,7 @@ import type { BlockEditProps } from '@wordpress/blocks';
 import { PanelBody, TextControl, ToggleControl } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 
+import { accordionItemIcon } from '../../shared/block-icons';
 import metadata from './block.json';
 import { accordionLabel } from './label';
 
@@ -19,6 +20,7 @@ function Edit( { attributes, setAttributes }: BlockEditProps<Attributes> ) {
 					<ToggleControl
 						__nextHasNoMarginBottom
 						label={ __( 'Initially open', 'blockova' ) }
+						help={ __( 'Controls the published page. All sections stay open for editing.', 'blockova' ) }
 						checked={ attributes.initiallyOpen === true }
 						onChange={ ( initiallyOpen ) => setAttributes( { initiallyOpen } ) }
 					/>
@@ -52,4 +54,4 @@ function Save( { attributes }: { attributes: Attributes } ) {
 	);
 }
 
-registerBlockType<Attributes>( metadata.name, { edit: Edit, save: Save } );
+registerBlockType<Attributes>( metadata.name, { icon: accordionItemIcon, edit: Edit, save: Save } );

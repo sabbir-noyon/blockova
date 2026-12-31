@@ -5,7 +5,7 @@
 	"title": "Accordion Item",
 	"category": "blockova",
 	"icon": "arrow-down-alt2",
-	"description": "An expandable section inside an Accordion.",
+	"description": "Add an expandable section inside the Blockova Accordion.",
 	"parent": [ "blockova/accordion" ],
 	"allowedBlocks": [ "core/paragraph", "core/heading", "core/list", "core/image", "core/buttons", "core/group", "core/quote", "core/separator", "core/table" ],
 	"textdomain": "blockova",

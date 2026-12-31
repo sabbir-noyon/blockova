@@ -4,6 +4,7 @@ import type { BlockEditProps } from '@wordpress/blocks';
 import { PanelBody, ToggleControl } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 
+import { accordionIcon } from '../../shared/block-icons';
 import metadata from './block.json';
 import './style.scss';
 import './editor.scss';
@@ -52,4 +53,4 @@ function Save( { attributes }: { attributes: Attributes } ) {
 	);
 }
 
-registerBlockType<Attributes>( metadata.name, { edit: Edit, save: Save } );
+registerBlockType<Attributes>( metadata.name, { icon: accordionIcon, edit: Edit, save: Save } );

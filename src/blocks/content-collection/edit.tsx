@@ -156,14 +156,14 @@ export default function Edit( { attributes, setAttributes }: BlockEditProps<Coll
 					{ options.result.status === 'error' && <Button variant="secondary" onClick={ options.retry }>{ __( 'Retry post types', 'blockova' ) }</Button> }
 					{ results.result.status === 'loading' && <LoadingCards prefix={ prefix } label={ __( 'Searching published content…', 'blockova' ) } /> }
 					{ results.result.status === 'error' && (
-						<Notice status="error" isDismissible={ false }>
+						<Notice status="error" isDismissible={ false } className="blockova-editor-preview-error">
 							<p>{ __( 'Content search could not be loaded.', 'blockova' ) }</p>
 							<Button variant="secondary" onClick={ results.retry }>{ __( 'Retry search', 'blockova' ) }</Button>
 						</Notice>
 					) }
 					{ results.result.status === 'ready' && (
 						<>
-							{ results.result.data.items.length === 0 && <p role="status">{ __( 'No published content matched your search.', 'blockova' ) }</p> }
+							{ results.result.data.items.length === 0 && <p className={ `${ prefix }__status` } role="status">{ __( 'No published content matched your search.', 'blockova' ) }</p> }
 							<ul className="blockova-content-collection__selection">
 								{ results.result.data.items.map( ( item ) => (
 									<li key={ item.id }>
