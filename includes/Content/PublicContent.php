@@ -101,6 +101,7 @@ final class PublicContent {
 		}
 
 		if ( $context_id > 0 ) {
+			// A single contextual exclusion keeps the requested result count without an offset or a refill query.
 			$args['post__not_in'] = array( $context_id );
 		}
 
@@ -235,6 +236,7 @@ final class PublicContent {
 			),
 			'ignore_sticky_posts'    => true,
 			'no_found_rows'          => true,
+			// Keep the same SQL clause policy across editor, frontend and public resource requests.
 			'suppress_filters'       => true,
 			// Prime terms together so category-based permalinks do not query per card.
 			'update_post_term_cache' => true,

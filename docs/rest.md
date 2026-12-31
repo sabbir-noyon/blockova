@@ -23,4 +23,8 @@ Query parameters are the required `descriptor` and optional `page`, `search` and
 
 The response includes `items`, `page`, `total`, `totalPages` and `accessibleTotal`. The full public count is reported as `total`, with navigation limited to 100 pages. `accessibleTotal` is the number reachable within that cap. A valid but out-of-range page resolves to the last available page, and an empty result uses page 1 with zero total pages.
 
+Blockova's queries suppress optional WordPress SQL clause filters so the editor, public page and REST requests use consistent query constraints. The normal WordPress query lifecycle, including `pre_get_posts`, still applies. Validate results and counts on sites that rely on multilingual, membership or custom search query filters. Blockova's public policy uses WordPress publication status, password protection and post type visibility. Plugins with separate access rules need their own integration before those records are used as resources.
+
+Related Query Grid excludes only the current post and limits the number of cards. The single-ID SQL exclusion preserves ordering and fills the bounded window without issuing another query. Final records are checked again before they are rendered.
+
 Resource responses use `Cache-Control: no-store`. The signed configuration may be embedded in a later cached server-rendered page. After salt rotation, a canonical site URL change or an incompatible descriptor revision, purge those cached pages so visitors receive regenerated descriptors. A malformed or stale descriptor returns HTTP 400 with reload guidance. A client should request a fresh rendered page and use its new descriptor. Any standalone server-rendered filter fallback must keep the same public policy.

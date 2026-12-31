@@ -1,12 +1,11 @@
 <?php
 /**
  * Plugin Name: Blockova
- * Description: Native editorial blocks for contextual queries and curated public content collections.
+ * Description: Native editorial blocks for contextual queries, resource discovery, interactive sections and curated collections.
  * Version: 0.1.0
  * Requires at least: 6.8.13
  * Requires PHP: 8.3
  * Author: Sabbir Noyon
- * Author URI: https://www.sabbirnoyon.com
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  * Text Domain: blockova
