@@ -26,10 +26,7 @@
 		aspect-ratio: 8 / 5;
 	}
 
-	.blockova-content-collection__title {
-		@include editorial.card-title;
-	}
-
+	.blockova-content-collection__title,
 	.blockova-content-collection__excerpt {
 		margin-block: 0;
 	}

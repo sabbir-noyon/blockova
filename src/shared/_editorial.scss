@@ -27,11 +27,6 @@
 	object-fit: cover;
 }
 
-@mixin card-title {
-	margin-block: 0;
-	line-height: 1.25;
-}
-
 @mixin card-date {
 	font-size: 0.875em;
 	font-variant-numeric: tabular-nums;

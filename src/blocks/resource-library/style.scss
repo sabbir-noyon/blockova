@@ -78,6 +78,11 @@
 		border-block-end-width: 0.15em;
 	}
 
+	:where(select option) {
+		color: CanvasText;
+		background-color: Canvas;
+	}
+
 	:where(a) {
 		@include editorial.link;
 	}
@@ -164,10 +169,7 @@
 		aspect-ratio: var(--blockova-image-ratio, auto);
 	}
 
-	.blockova-resource-library__title {
-		@include editorial.card-title;
-	}
-
+	.blockova-resource-library__title,
 	.blockova-resource-library__excerpt {
 		margin-block: 0;
 	}
