@@ -3,6 +3,7 @@ const { test, expect } = require( '@playwright/test' );
 const welcomeUrl = '/wp-admin/admin.php?page=blockova';
 const welcomeRoot = '#blockova-welcome';
 const welcomeStylesheet = 'link#blockova-welcome-css';
+const welcomeScript = 'script#blockova-welcome-js';
 
 async function login( page, username, password ) {
 	expect( Boolean( password ), 'The isolated user fixture needs a password in the runner environment.' ).toBe( true );
@@ -14,10 +15,23 @@ async function login( page, username, password ) {
 	expect( loginResponse.status() ).toBe( 302 );
 }
 
+async function expectDestination( page, fragment, headingName ) {
+	await expect.poll( () => new URL( page.url() ).hash ).toBe( fragment );
+	const heading = page.locator( welcomeRoot ).getByRole( 'heading', { name: headingName, exact: true } );
+	await expect( heading ).toBeFocused();
+	await expect( heading ).toBeInViewport( { ratio: 0.98 } );
+	await expect.poll( () => heading.evaluate( ( element ) => {
+		const { top, bottom } = element.getBoundingClientRect();
+		const toolbarBottom = document.querySelector( '#wpadminbar' )?.getBoundingClientRect().bottom ?? 0;
+		return top >= Math.max( 0, toolbarBottom ) && bottom <= window.innerHeight;
+	} ) ).toBe( true );
+}
+
 test( 'navigates the native Welcome page and keeps its assets scoped', async ( { page }, testInfo ) => {
 	await login( page, 'blockova_test', process.env.BLOCKOVA_E2E_ADMIN_PASSWORD );
 	await page.goto( '/wp-admin/' );
 	await expect( page.locator( welcomeStylesheet ) ).toHaveCount( 0 );
+	await expect( page.locator( welcomeScript ) ).toHaveCount( 0 );
 
 	const menu = page.locator( '#adminmenu' ).getByRole( 'link', { name: 'Blockova', exact: true } );
 	const styleResponse = page.waitForResponse( ( response ) => new URL( response.url() ).pathname.endsWith( '/assets/admin/welcome.css' ) );
@@ -27,6 +41,7 @@ test( 'navigates the native Welcome page and keeps its assets scoped', async ( {
 
 	const screen = page.locator( welcomeRoot );
 	await expect( page.locator( welcomeStylesheet ) ).toHaveCount( 1 );
+	await expect( page.locator( welcomeScript ) ).toHaveCount( 1 );
 	await expect( screen.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'Build a clearer path through your content.' );
 	const wordmark = screen.getByRole( 'img', { name: 'Blockova' } );
 	await expect.poll( () => wordmark.evaluate( ( image ) => image.naturalWidth ) ).toBeGreaterThan( 0 );
@@ -40,29 +55,93 @@ test( 'navigates the native Welcome page and keeps its assets scoped', async ( {
 	await page.screenshot( { path: testInfo.outputPath( 'welcome-dark.png' ), fullPage: true } );
 	await page.emulateMedia( { colorScheme: 'light' } );
 
-	const navigation = screen.getByRole( 'navigation', { name: 'Blockova documentation' } );
-	await navigation.getByRole( 'link', { name: 'Block library' } ).click();
-	await expect( page ).toHaveURL( /#blockova-blocks$/ );
-	await expect( page.locator( '#blockova-blocks' ) ).toBeFocused();
 	await expect( screen.getByRole( 'heading', { level: 4 } ) ).toHaveCount( 5 );
 	for ( const heading of [ 'Discover', 'Compose', 'Curate' ] ) {
 		await expect( screen.getByRole( 'heading', { name: heading, exact: true } ) ).toBeVisible();
 	}
-	await navigation.getByRole( 'link', { name: 'Getting started' } ).click();
-	await expect( page ).toHaveURL( /#blockova-start$/ );
-	await expect( page.locator( '#blockova-start' ) ).toBeFocused();
-	await navigation.getByRole( 'link', { name: 'Publishing guidance' } ).click();
-	await expect( page ).toHaveURL( /#blockova-publishing$/ );
 	await expect( screen.getByRole( 'heading', { name: 'Resource Library fallback' } ) ).toBeVisible();
 	await expect( screen.getByText( /registers seven types/ ) ).toBeVisible();
-	await screen.getByRole( 'link', { name: 'Back to top' } ).click();
-	await expect( page ).toHaveURL( /#blockova-welcome$/ );
 
-	await expect( screen.getByRole( 'link', { name: 'Create a post' } ) ).toHaveAttribute( 'href', /\/wp-admin\/post-new\.php$/ );
+	await screen.getByRole( 'link', { name: 'Create a post' } ).click();
+	await expect( page ).toHaveURL( /\/wp-admin\/post-new\.php$/ );
+	await page.waitForFunction( () => window.wp?.data?.select( 'core/editor' )?.getCurrentPostType() === 'post' );
+	await expect( page.locator( welcomeStylesheet ) ).toHaveCount( 0 );
+	await expect( page.locator( welcomeScript ) ).toHaveCount( 0 );
+
+	await page.goto( welcomeUrl );
 	await screen.getByRole( 'link', { name: 'Create a page' } ).click();
 	await expect( page ).toHaveURL( /\/wp-admin\/post-new\.php\?post_type=page$/ );
 	await page.waitForFunction( () => window.wp?.data?.select( 'core/editor' )?.getCurrentPostType() === 'page' );
 	await expect( page.locator( welcomeStylesheet ) ).toHaveCount( 0 );
+	await expect( page.locator( welcomeScript ) ).toHaveCount( 0 );
+} );
+
+for ( const viewport of [ { width: 1440, height: 900 }, { width: 768, height: 900 }, { width: 390, height: 844 } ] ) {
+	test( `reaches Welcome destinations and restores history at ${ viewport.width }px`, async ( { page }, testInfo ) => {
+		await page.setViewportSize( viewport );
+		await page.emulateMedia( { reducedMotion: 'reduce' } );
+		await login( page, 'blockova_test', process.env.BLOCKOVA_E2E_ADMIN_PASSWORD );
+		await page.goto( welcomeUrl );
+		const screen = page.locator( welcomeRoot );
+		const navigation = screen.getByRole( 'navigation', { name: 'Blockova documentation' } );
+		await page.screenshot( { path: testInfo.outputPath( 'welcome-initial.png' ), fullPage: true, animations: 'disabled' } );
+
+		const explore = screen.getByRole( 'link', { name: 'Explore the blocks' } );
+		await explore.scrollIntoViewIfNeeded();
+		const beforeExplore = await page.evaluate( () => window.scrollY );
+		await explore.click();
+		await expectDestination( page, '#blockova-blocks', 'Three editorial jobs' );
+		expect( await page.evaluate( () => window.scrollY ) ).toBeGreaterThan( beforeExplore + 80 );
+		await page.screenshot( { path: testInfo.outputPath( 'welcome-explore.png' ), animations: 'disabled' } );
+
+		const historyLength = await page.evaluate( () => window.history.length );
+		const libraryLink = navigation.getByRole( 'link', { name: 'Block library' } );
+		await libraryLink.click();
+		await expectDestination( page, '#blockova-blocks', 'Three editorial jobs' );
+		expect( await page.evaluate( () => window.history.length ) ).toBe( historyLength );
+		await page.screenshot( { path: testInfo.outputPath( 'welcome-library.png' ), animations: 'disabled' } );
+
+		const startLink = navigation.getByRole( 'link', { name: 'Getting started' } );
+		await startLink.focus();
+		await page.keyboard.press( 'Enter' );
+		await expectDestination( page, '#blockova-start', 'Your first editorial page' );
+		await page.screenshot( { path: testInfo.outputPath( 'welcome-start-keyboard.png' ), animations: 'disabled' } );
+
+		await navigation.getByRole( 'link', { name: 'Publishing guidance' } ).click();
+		await expectDestination( page, '#blockova-publishing', 'Build for readers and editors' );
+		await page.screenshot( { path: testInfo.outputPath( 'welcome-publishing.png' ), animations: 'disabled' } );
+
+		await page.goBack();
+		await expectDestination( page, '#blockova-start', 'Your first editorial page' );
+		await page.goForward();
+		await expectDestination( page, '#blockova-publishing', 'Build for readers and editors' );
+
+		await screen.getByRole( 'link', { name: 'Back to top' } ).click();
+		await expectDestination( page, '#blockova-welcome', 'Build a clearer path through your content.' );
+		await expect( screen.getByRole( 'img', { name: 'Blockova' } ) ).toBeInViewport( { ratio: 1 } );
+
+		await page.goto( `${ welcomeUrl }#blockova-start` );
+		await expectDestination( page, '#blockova-start', 'Your first editorial page' );
+		await page.reload();
+		await expectDestination( page, '#blockova-start', 'Your first editorial page' );
+	} );
+}
+
+test( 'places the native password notice above the Welcome canvas', async ( { page }, testInfo ) => {
+	test.skip( process.env.BLOCKOVA_E2E_WELCOME_NOTICE !== '1', 'The runner did not enable the disposable user’s native password notice.' );
+	await page.emulateMedia( { reducedMotion: 'reduce' } );
+	await login( page, 'blockova_test', process.env.BLOCKOVA_E2E_ADMIN_PASSWORD );
+	await page.goto( welcomeUrl );
+
+	const notice = page.locator( '.wp-header-end ~ .default-password-nag' );
+	await expect( notice ).toBeVisible();
+	await expect( notice.getByRole( 'link', { name: 'Yes, take me to my profile page' } ) ).toHaveAttribute( 'href', /\/wp-admin\/profile\.php#password$/ );
+	await expect( page.locator( `${ welcomeRoot } .default-password-nag` ) ).toHaveCount( 0 );
+	const screen = page.locator( welcomeRoot );
+	const noticeBox = await notice.boundingBox();
+	const screenBox = await screen.boundingBox();
+	expect( noticeBox.y + noticeBox.height ).toBeLessThanOrEqual( screenBox.y );
+	await page.screenshot( { path: testInfo.outputPath( 'welcome-native-notice.png' ), animations: 'disabled' } );
 } );
 
 test( 'keeps the guide readable and keyboard navigable at a narrow viewport', async ( { page }, testInfo ) => {
@@ -78,7 +157,7 @@ test( 'keeps the guide readable and keyboard navigable at a narrow viewport', as
 	await expect( firstLink ).toBeFocused();
 	expect( await firstLink.evaluate( ( link ) => window.getComputedStyle( link ).outlineWidth ) ).toBe( '3px' );
 	await page.keyboard.press( 'Enter' );
-	await expect( page.locator( '#blockova-blocks' ) ).toBeFocused();
+	await expectDestination( page, '#blockova-blocks', 'Three editorial jobs' );
 
 	await page.addScriptTag( { path: require.resolve( 'axe-core/axe.min.js' ) } );
 	const violations = await page.evaluate( async ( selector ) => {

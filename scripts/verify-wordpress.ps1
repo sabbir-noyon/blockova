@@ -82,7 +82,7 @@ foreach ($version in $WordPressVersions) {
     $rolePassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
     $mysql = $null
     $server = $null
-    $environmentKeys = @('MYSQL_PWD', 'BLOCKOVA_TEST_ALLOW_FIXTURES', 'BLOCKOVA_E2E_DB_PASSWORD', 'BLOCKOVA_E2E_DB_PORT', 'BLOCKOVA_E2E_ADMIN_PASSWORD', 'BLOCKOVA_E2E_ROLE_PASSWORD',
+    $environmentKeys = @('MYSQL_PWD', 'BLOCKOVA_TEST_ALLOW_FIXTURES', 'BLOCKOVA_E2E_DB_PASSWORD', 'BLOCKOVA_E2E_DB_PORT', 'BLOCKOVA_E2E_ADMIN_PASSWORD', 'BLOCKOVA_E2E_ROLE_PASSWORD', 'BLOCKOVA_E2E_WELCOME_NOTICE',
         'BLOCKOVA_E2E_URL', 'BLOCKOVA_E2E_CHROME', 'BLOCKOVA_E2E_OUTPUT', 'BLOCKOVA_E2E_POST_ID', 'BLOCKOVA_E2E_EDITORIAL', 'BLOCKOVA_E2E_NESTED', 'BLOCKOVA_E2E_LEGACY', 'BLOCKOVA_E2E_RESOURCE')
     $previousEnvironment = @{}
     foreach ($key in $environmentKeys) { $previousEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
@@ -140,6 +140,9 @@ require_once __DIR__ . '/wp-settings.php';
         $wpArgs = @($phpFlags) + @($wpCli, "--path=$core", "--url=$siteUrl")
         & $Php @wpArgs core install '--title=Blockova verification' '--admin_user=blockova_test' "--admin_password=$editorPassword" '--admin_email=blockova@example.invalid' --skip-email 2>$null
         Assert-Exit 'WordPress core install'
+        & $Php @wpArgs user meta update blockova_test default_password_nag 1
+        Assert-Exit 'Enable native password notice for disposable Welcome check'
+        $env:BLOCKOVA_E2E_WELCOME_NOTICE = '1'
         foreach ($role in @('contributor', 'subscriber')) {
             & $Php @wpArgs user create "blockova_$role" "$role@example.invalid" "--role=$role" "--user_pass=$rolePassword" --porcelain
             Assert-Exit "Create disposable $role"

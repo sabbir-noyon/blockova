@@ -67,7 +67,7 @@ final class Welcome {
 	}
 
 	/**
-	 * Loads the stylesheet only on the registered screen.
+	 * Loads the stylesheet and section navigation only on the registered screen.
 	 *
 	 * @param string $hook Current WordPress admin screen hook.
 	 */
@@ -79,6 +79,11 @@ final class Welcome {
 		$stylesheet = $this->directory . '/assets/admin/welcome.css';
 		if ( is_readable( $stylesheet ) ) {
 			wp_enqueue_style( 'blockova-welcome', $this->asset_url( 'welcome.css' ), array(), (string) filemtime( $stylesheet ) );
+		}
+
+		$script = $this->directory . '/assets/admin/welcome.js';
+		if ( is_readable( $script ) ) {
+			wp_enqueue_script( 'blockova-welcome', $this->asset_url( 'welcome.js' ), array(), (string) filemtime( $script ), true );
 		}
 	}
 
