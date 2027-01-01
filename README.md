@@ -114,4 +114,4 @@ The Site Editor requires a block theme. The nested families are designed for ord
 
 ## License
 
-Copyright © 2026 Sabbir Noyon. Blockova is distributed under GPL-2.0-or-later. See the [license](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.txt).
+Blockova is distributed under GPL-2.0-or-later. See the [license](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.txt).
